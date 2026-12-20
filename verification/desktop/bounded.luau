@@ -335,4 +335,140 @@ do
         end
     end
 end
+do
+    -- Exhaustive bounded proof of REAL production orchestration_model.luau across all 16 harness
+    -- subsets, readiness ranks, 7 billets (O/B/R/M/S/I/D), overrides, fallbacks, and skill phases.
+    local orch = require("@app/screens/settings/orchestration_model")
+    check(#orch.ROLES == 7, "7 military command billets")
+    local all_h = {
+        { id = "codex", label = "Codex" },
+        { id = "claude-code", label = "Claude" },
+        { id = "cursor", label = "Cursor" },
+        { id = "opencode", label = "OpenCode" },
+    }
+    -- Verify 12 built-in Kburn skills partition across 3 phases with zero duplicates or gaps.
+    local seen_skills: { [string]: boolean } = {}
+    local total_phase_skills = 0
+    for _, phase in orch.SKILL_PHASES do
+        for _, sk in orch.skills_in_phase(phase) do
+            check(not seen_skills[sk.name], "duplicate skill across phases: " .. sk.name)
+            seen_skills[sk.name] = true
+            total_phase_skills += 1
+        end
+    end
+    check(total_phase_skills == 12 and #orch.SKILLS == 12, "12 Kburn skills partitioned cleanly")
+
+    for hmask = 0, 15 do
+        local harnesses = {}
+        local models = {}
+        local usable_ids: { [string]: boolean } = {}
+        for i = 1, 4 do
+            if bit32.btest(hmask, 2 ^ (i - 1)) then
+                local h = all_h[i]
+                table.insert(harnesses, h)
+                table.insert(models, { harness = h.id, value = h.id .. ":default", label = h.label .. " Default", default = true })
+                table.insert(models, { harness = h.id, value = h.id .. ":pro", label = h.label .. " Pro", default = false })
+                usable_ids[h.id] = true
+            end
+        end
+        local catalog = { state = "ready", harnesses = harnesses, models = models }
+        local has_any = #harnesses > 0
+
+        -- Test across readiness configs: neutral (nil), signed-in last available, and disabled first available
+        for rmode = 0, 2 do
+            local agents_now = nil
+            if rmode == 1 and has_any then
+                local list = {}
+                for idx, h in harnesses do
+                    table.insert(list, { id = h.id, installed = true, enabled = true, login = if idx == #harnesses then "signed_in" else "unknown" })
+                end
+                agents_now = { list = list }
+            elseif rmode == 2 and has_any then
+                local list = { { id = harnesses[1].id, installed = false, enabled = false } }
+                agents_now = { list = list }
+            end
+
+            -- Case A: all Auto -> custom == 0, every billet ready iff has_any
+            local all_auto = orch.resolve_all({}, catalog, agents_now)
+            local s_auto = orch.summary(all_auto)
+            check(s_auto.total == 7 and s_auto.ready + s_auto.unavailable + s_auto.loading == 7, "summary total conservation")
+            check(s_auto.custom == 0 and s_auto.ready == s_auto.custom + s_auto.auto + s_auto.fallback, "all auto counts")
+            check(if has_any then s_auto.ready == 7 else s_auto.unavailable == 7, "auto completeness")
+            for _, role in orch.ROLES do
+                local r = all_auto[role.id]
+                if has_any then
+                    check(r.status == "auto" and usable_ids[r.harness_id] == true, "resolved harness must be in catalog")
+                    check(r.model_value ~= nil and r.model_value ~= "", "resolved model non-empty")
+                    if rmode == 1 then
+                        check(r.harness_id == harnesses[#harnesses].id, "signed-in harness dominates neutral harnesses")
+                    elseif rmode == 2 and #harnesses > 1 then
+                        check(r.harness_id ~= harnesses[1].id, "uninstalled harness skipped when fallback exists")
+                    end
+                else
+                    check(r.status == "unavailable" and r.harness_id == nil, "empty ready catalog yields unavailable")
+                end
+            end
+
+            -- Case B: stale/offline override on B + valid override with stale model on O + valid exact override on M
+            local first_id = if has_any then harnesses[1].id else "codex"
+            local bindings = {
+                B = { harness = "offline-harness", model = "ghost-model" },
+                O = { harness = first_id, model = "nonexistent-model" },
+                M = { harness = first_id, model = first_id .. ":pro" },
+            }
+            local res_b = orch.resolve_all(bindings, catalog, agents_now)
+            local s_b = orch.summary(res_b)
+            check(s_b.total == 7 and s_b.ready + s_b.unavailable + s_b.loading == 7, "override summary conservation")
+            if has_any then
+                check(res_b.B.status == "fallback" and res_b.B.fallback_reason == "harness_unavailable", "offline override falls back")
+                check(res_b.B.harness_id ~= "offline-harness" and usable_ids[res_b.B.harness_id] == true, "never resolves to offline harness")
+                check(res_b.O.status == "fallback" and res_b.O.fallback_reason == "model_missing" and res_b.O.harness_id == first_id, "missing model falls back on chosen harness")
+                check(res_b.O.model_value == first_id .. ":default", "missing model falls back to harness default")
+                check(res_b.M.status == "custom" and res_b.M.harness_id == first_id and res_b.M.model_value == first_id .. ":pro", "valid custom override honored")
+                -- Verify set_harness clears stale model, reset_node clears only one billet, reset_all clears all
+                local b1 = orch.set_model({}, "B", first_id .. ":pro", catalog)
+                check(b1.B.harness == first_id and b1.B.model == first_id .. ":pro", "set_model pairs owning harness")
+                local other_id = if #harnesses > 1 then harnesses[2].id else "other-h"
+                local b2 = orch.set_harness(b1, "B", other_id)
+                check(b2.B.harness == other_id and b2.B.model == nil, "switching harness clears stale model")
+                local b3 = orch.reset_node(b2, "B")
+                check(orch.count_overrides(b3) == 0, "reset_node clears target")
+                check(orch.count_overrides(orch.reset_all()) == 0, "reset_all clears all")
+            end
+        end
+    end
+end
+do
+    -- Exhaustive bounded proof of REAL production localized_skill_detail in invocations.luau
+    -- across all 13 built-in skills x 3 built-in path formats + custom override x EN & ZH locales.
+    ui.i18n { dir = "locales", fallback = "en" }
+    --@SKILL_I18N
+    local all_13 = {
+        "k-init", "k-goal", "k-plan", "k-task", "k-go", "k-loop",
+        "k-yolo", "k-status", "k-progress", "k-review", "k-wiki", "k-clean", "klang",
+    }
+    for _, name in all_13 do
+        check(BUILTIN_SKILL_I18N[name] ~= nil, "missing i18n map entry for " .. name)
+        local builtin_details = {
+            "English frontmatter — /tmp/kcode/builtin/skills/" .. name .. "/SKILL.md",
+            "English frontmatter — C:\\Users\\u\\AppData\\Local\\KCode\\builtin\\skills\\" .. name .. "\\SKILL.md",
+            "",
+        }
+        for _, raw in builtin_details do
+            ui.locale:set("en")
+            local en_out = localized_skill_detail({ kind = "skill", name = name, label = name, detail = raw, link = "l" })
+            ui.locale:set("zh-Hans")
+            local zh_out = localized_skill_detail({ kind = "skill", name = name, label = name, detail = raw, link = "l" })
+            check(type(en_out) == "string" and #en_out > 0 and string.find(en_out, "builtin/skills/", 1, true) == nil, "en localized cleanly: " .. name)
+            check(type(zh_out) == "string" and #zh_out > 0 and string.find(zh_out, "builtin/skills/", 1, true) == nil, "zh localized cleanly: " .. name)
+            check(en_out ~= zh_out, "en and zh must differ for built-in skill: " .. name)
+            check(string.find(zh_out, "English frontmatter", 1, true) == nil, "zh must not leak raw English frontmatter: " .. name)
+        end
+        local custom_raw = "Custom project override — /repo/.codex/skills/" .. name .. "/SKILL.md"
+        ui.locale:set("zh-Hans")
+        local custom_out = localized_skill_detail({ kind = "skill", name = name, label = name, detail = custom_raw, link = "l" })
+        check(custom_out == custom_raw, "custom project override must be preserved verbatim: " .. name)
+    end
+    ui.locale:set("en")
+end
 return ui.text { "bounded_ok " .. tostring(n) }

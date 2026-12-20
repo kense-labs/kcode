@@ -106,6 +106,12 @@ fn desktop_bounded_transitions() {
             "local function geometry(",
             "return ui.div {",
         ),
+        (
+            "SKILL_I18N",
+            include_str!("../ui/screens/chat/invocations.luau"),
+            "local BUILTIN_SKILL_I18N:",
+            "function M.items(",
+        ),
     ] {
         let key = format!("--@{marker}");
         assert_eq!(program.matches(&key).count(), 1);

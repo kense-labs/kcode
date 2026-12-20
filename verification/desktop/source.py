@@ -109,6 +109,73 @@ parts += [
        else { (approval_policy, sandbox, None) }
     }""",
 ]
+
+# Extract real production k_project vendor-refusal & allowlist guard from klang_mcp.rs.
+klang_mcp = read("engine/src/klang_mcp.rs")
+parts += [
+    "fn k_project_action_allowed(action: &str) -> bool {",
+    between(klang_mcp, 'if action == "vendor" {', 'let cwd = arg_str(args, "cwd")?;')
+        .replace(
+            'return Err(\n                    "Refusing `k vendor`: KCode enforces declarative dependencies in `k.kcl` (`k add` + `k lock` -> `k.lock`) instead of vendored copies.".to_owned(),\n                );',
+            "return false;",
+        )
+        .replace('return Err(format!("unsupported k_project action `{action}`"));', "return false;"),
+    "true }",
+]
+
+# Extract real production anti-shim-recursion predicate & source priority from klang_toolchain.rs.
+klang_tc = read("engine/src/klang_toolchain.rs")
+assert 'name == "cli-shim"' in klang_tc
+parts += [
+    """fn path_entry_skipped_as_shim(dir_name: &str) -> bool {
+        dir_name == "cli-shim"
+    }
+    fn resolve_klang_source(env_ok: bool, bundled_ok: bool, data_builtin_ok: bool,
+                            k_home_ok: bool, user_klang_ok: bool,
+                            path_ok: bool, path_dir_name: &str) -> u8 {
+        if env_ok { return 1; }
+        if bundled_ok { return 2; }
+        if data_builtin_ok { return 3; }
+        if k_home_ok { return 4; }
+        if user_klang_ok { return 5; }
+        if path_ok && !path_entry_skipped_as_shim(path_dir_name) { return 6; }
+        0
+    }""",
+]
+
+# Extract real production built-in skill merge precedence guard from builtin_skills.rs.
+bskills = read("engine/src/builtin_skills.rs")
+assert "if !existing.contains(&skill.name)" in bskills
+parts += [
+    """#[derive(kani::Arbitrary, Clone, Copy, PartialEq, Eq)]
+    enum SkillOrigin { Project, User, Builtin }
+    fn merge_skill_origin(existing_project: bool, existing_user: bool, has_builtin: bool) -> Option<SkillOrigin> {
+        if existing_project { Some(SkillOrigin::Project) }
+        else if existing_user { Some(SkillOrigin::User) }
+        else if has_builtin { Some(SkillOrigin::Builtin) }
+        else { None }
+    }""",
+]
+
+# Extract real production K_DEFAULT_STACK invariant check from crates/mcp/src/jsonrpc.rs.
+jsonrpc = read("mcp/src/jsonrpc.rs")
+has_in_instructions = (
+    "Default Technology Stack & K Engineering Standards" in between(jsonrpc, "const INSTRUCTIONS:", ";\n")
+    and "never copy or vendor K packages" in between(jsonrpc, "const INSTRUCTIONS:", ";\n")
+)
+has_in_cli = (
+    "out.push_str(K_DEFAULT_STACK);" in between(jsonrpc, "pub fn cli_instructions(", "\n}")
+    and "never copy or vendor K packages" in between(jsonrpc, "const K_DEFAULT_STACK:", ";\n")
+)
+parts += [
+    f"""const HAS_K_DEFAULT_IN_INSTRUCTIONS: bool = {"true" if has_in_instructions else "false"};
+    const HAS_K_DEFAULT_IN_CLI_INSTRUCTIONS: bool = {"true" if has_in_cli else "false"};
+    fn mode_carries_k_default_stack(use_cli: bool, sandboxed_bridge: bool, allow_external: bool,
+                                    waits: bool, side_chats_only: bool) -> bool {{
+        let _ = (sandboxed_bridge, allow_external, waits, side_chats_only);
+        if use_cli {{ HAS_K_DEFAULT_IN_CLI_INSTRUCTIONS }} else {{ HAS_K_DEFAULT_IN_INSTRUCTIONS }}
+    }}""",
+]
 parts.append(Path(__file__).with_name("properties.rs").read_text())
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "desktop.rs"

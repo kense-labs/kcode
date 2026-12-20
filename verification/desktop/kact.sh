@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 for script in scripts/{macos-release,build-local,package-zgx-macos,package-linux,qemu-package,qemu-guest,qemu-win-stage,zig-macos-x64}.sh; do
   bash -n "$script"
 done
-python3 -m py_compile scripts/build-report.py verification/desktop/build_props.py verification/desktop/e2e_package.py verification/desktop/models.py
+python3 -m py_compile scripts/build-report.py verification/desktop/build_props.py verification/desktop/e2e_package.py verification/desktop/e2e_features.py verification/desktop/models.py
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 reject() {

@@ -138,3 +138,90 @@ fn decoded_action_policy_is_turn_scoped() {
         assert!(reviewer == approvals_reviewer(access, false));
     }
 }
+
+#[kani::proof]
+#[kani::unwind(16)]
+fn k_project_action_refuses_vendor_and_enforces_allowlist() {
+    let idx: u8 = kani::any();
+    let (action, expected) = match idx {
+        0 => ("init", true),
+        1 => ("new", true),
+        2 => ("add", true),
+        3 => ("remove", true),
+        4 => ("lock", true),
+        5 => ("install", true),
+        6 => ("tree", true),
+        7 => ("verify", true),
+        8 => ("audit", true),
+        9 => ("fetch", true),
+        10 => ("vendor", false),
+        11 => ("vendor-copy", false),
+        _ => ("unknown", false),
+    };
+    let ok = k_project_action_allowed(action);
+    assert!(ok == expected);
+    assert!(!k_project_action_allowed("vendor"));
+}
+
+#[kani::proof]
+#[kani::unwind(16)]
+fn klang_toolchain_precedence_and_no_shim_recursion() {
+    let (env_ok, bundled_ok, data_builtin_ok, k_home_ok, user_klang_ok, path_ok, is_shim): (
+        bool, bool, bool, bool, bool, bool, bool,
+    ) = kani::any();
+    let dir_name = if is_shim { "cli-shim" } else { "bin" };
+    let src = resolve_klang_source(
+        env_ok,
+        bundled_ok,
+        data_builtin_ok,
+        k_home_ok,
+        user_klang_ok,
+        path_ok,
+        dir_name,
+    );
+    if env_ok {
+        assert!(src == 1);
+    } else if bundled_ok {
+        assert!(src == 2);
+    } else if data_builtin_ok {
+        assert!(src == 3);
+    } else if k_home_ok {
+        assert!(src == 4);
+    } else if user_klang_ok {
+        assert!(src == 5);
+    } else if path_ok && !is_shim {
+        assert!(src == 6);
+    } else {
+        assert!(src == 0);
+    }
+    assert!(!(src == 6 && is_shim));
+}
+
+#[kani::proof]
+fn builtin_skills_merge_preserves_user_and_project_precedence() {
+    let (has_project, has_user, has_builtin): (bool, bool, bool) = kani::any();
+    let winner = merge_skill_origin(has_project, has_user, has_builtin);
+    if has_project {
+        assert!(winner == Some(SkillOrigin::Project));
+    } else if has_user {
+        assert!(winner == Some(SkillOrigin::User));
+    } else if has_builtin {
+        assert!(winner == Some(SkillOrigin::Builtin));
+    } else {
+        assert!(winner.is_none());
+    }
+}
+
+#[kani::proof]
+fn k_default_stack_directive_present_across_all_modes() {
+    let (use_cli, sandboxed_bridge, allow_external, waits, side_chats_only): (
+        bool, bool, bool, bool, bool,
+    ) = kani::any();
+    assert!(mode_carries_k_default_stack(
+        use_cli,
+        sandboxed_bridge,
+        allow_external,
+        waits,
+        side_chats_only
+    ));
+}
