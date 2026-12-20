@@ -6,13 +6,13 @@ use std::{
 };
 
 use serde_json::{Value as Json, json};
-use zeron_update::{Channel, InstallKind, UpdateBlocker, UpdateStatus, Updater};
+use kcode_update::{Channel, InstallKind, UpdateBlocker, UpdateStatus, Updater};
 use zgx_desktop::{WindowContext, WindowFactory};
 use zgx_script::{ScriptHost, Shared, Value};
 
 use crate::engine::{self, rpc::Watch};
 
-pub const APP_VERSION: &str = env!("ZERON_APP_VERSION");
+pub const APP_VERSION: &str = env!("KCODE_APP_VERSION");
 
 #[derive(Default)]
 struct About {
@@ -27,6 +27,8 @@ struct About {
 
 const ENGINE_STOP_PATIENCE: std::time::Duration = std::time::Duration::from_secs(8);
 
+const SELF_UPDATE: bool = false;
+
 thread_local! {
     static ABOUT: Rc<About> = Rc::default();
 }
@@ -36,7 +38,7 @@ fn tokio() -> &'static tokio::runtime::Runtime {
     RUNTIME.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
-            .thread_name("zeron-update")
+            .thread_name("kcode-update")
             .enable_all()
             .build()
             .expect("the update runtime")
@@ -74,24 +76,24 @@ struct Desktop {
 
 impl Desktop {
     fn start() -> Option<Rc<Self>> {
-        let install = zeron_update::detect_install();
-        if !install.supports_desktop_update() {
+        let install = kcode_update::detect_install();
+        if !SELF_UPDATE || !install.supports_desktop_update() {
             return None;
         }
         let data_dir = engine::data_dir()?;
-        zeron_update::set_app_version(APP_VERSION);
-        zeron_update::channel::set_data_dir(&data_dir);
-        if zeron_update::Channel::of_version(APP_VERSION) == Channel::Beta {
-            match zeron_update::channel::claim_for_beta_build(&data_dir, APP_VERSION) {
-                Ok(true) => eprintln!("zeron-zgx: updates: this computer now gets beta updates"),
+        kcode_update::set_app_version(APP_VERSION);
+        kcode_update::channel::set_data_dir(&data_dir);
+        if kcode_update::Channel::of_version(APP_VERSION) == Channel::Beta {
+            match kcode_update::channel::claim_for_beta_build(&data_dir, APP_VERSION) {
+                Ok(true) => eprintln!("kcode-zgx: updates: this computer now gets beta updates"),
                 Ok(false) => {}
-                Err(error) => eprintln!("zeron-zgx: updates: couldn't claim the beta channel: {error}"),
+                Err(error) => eprintln!("kcode-zgx: updates: couldn't claim the beta channel: {error}"),
             }
         } else {
-            match zeron_update::channel::release_claim_for_stable_build(&data_dir) {
-                Ok(true) => eprintln!("zeron-zgx: updates: this computer now gets stable updates"),
+            match kcode_update::channel::release_claim_for_stable_build(&data_dir) {
+                Ok(true) => eprintln!("kcode-zgx: updates: this computer now gets stable updates"),
                 Ok(false) => {}
-                Err(error) => eprintln!("zeron-zgx: updates: couldn't leave the beta channel: {error}"),
+                Err(error) => eprintln!("kcode-zgx: updates: couldn't leave the beta channel: {error}"),
             }
         }
         let edge = crate::auth::endpoint().edge;
@@ -103,7 +105,7 @@ impl Desktop {
         Some(Rc::new(Self {
             install,
             blocker,
-            automatic: zeron_update::desktop_auto_update_enabled(),
+            automatic: kcode_update::desktop_auto_update_enabled(),
             edge,
             data_dir,
             checker,
@@ -122,7 +124,7 @@ impl Desktop {
         let status = status.as_ref()?;
         let latest = status.update_available.then(|| status.latest_version.clone()).flatten()?;
         if let InstallKind::MacApp { bundle } = &self.install
-            && let Some(on_disk) = zeron_update::bundle_app_version(bundle)
+            && let Some(on_disk) = kcode_update::bundle_app_version(bundle)
             && already_there(&on_disk, &latest, APP_VERSION)
         {
             return None;
@@ -163,7 +165,7 @@ impl Desktop {
         let me = self.clone();
         engine::get().spawn(async move {
             let staged = on_tokio(async move {
-                zeron_update::desktop::stage_offer(&edge, &data_dir, &install)
+                kcode_update::desktop::stage_offer(&edge, &data_dir, &install)
                     .await
                     .map_err(|err| format!("{err:#}"))
             })
@@ -171,11 +173,11 @@ impl Desktop {
             .unwrap_or_else(|| Err("the download stopped".into()));
             *me.flow.borrow_mut() = match staged {
                 Ok((version, staged)) => {
-                    eprintln!("zeron-zgx: updates: {version} staged at {}", staged.display());
+                    eprintln!("kcode-zgx: updates: {version} staged at {}", staged.display());
                     Flow::Ready { version, staged }
                 }
                 Err(message) => {
-                    eprintln!("zeron-zgx: updates: the download failed: {message}");
+                    eprintln!("kcode-zgx: updates: the download failed: {message}");
                     Flow::Failed { version, message }
                 }
             };
@@ -207,22 +209,22 @@ impl Desktop {
         let Flow::Ready { version, staged } = self.flow.borrow().clone() else { return };
         match self.install.apply_desktop(&staged, false) {
             Ok(()) => {
-                eprintln!("zeron-zgx: updates: installed {version} on quit");
+                eprintln!("kcode-zgx: updates: installed {version} on quit");
                 *self.flow.borrow_mut() = Flow::Installed;
             }
-            Err(error) => eprintln!("zeron-zgx: updates: installing {version} on quit failed: {error:#}"),
+            Err(error) => eprintln!("kcode-zgx: updates: installing {version} on quit failed: {error:#}"),
         }
     }
 
     fn fields(&self, fields: &mut Vec<(&'static str, Value)>) {
         let status = self.status.borrow();
         let status = status.as_ref();
-        let channel = zeron_update::channel::read(&self.data_dir).channel;
+        let channel = kcode_update::channel::read(&self.data_dir).channel;
         fields.push(("self_updating", Value::Bool(self.self_updating())));
         fields.push(("channels", Value::Bool(self.install.follows_channels())));
         fields.push(("channel", Value::from(channel.as_str())));
         if matches!(self.install, InstallKind::MacApp { .. }) {
-            fields.push(("beta_minimum", Value::from(zeron_update::channel::BETA_MINIMUM_MACOS)));
+            fields.push(("beta_minimum", Value::from(kcode_update::channel::BETA_MINIMUM_MACOS)));
         }
         if let Some(note) = self.note.borrow().as_deref() {
             fields.push(("channel_note", Value::from(note)));
@@ -285,14 +287,7 @@ pub fn install(cx: &mut WindowContext, host: &ScriptHost) {
                 desktop.status_heard(status);
                 return Ok(Value::record([("latest", Value::from(latest.as_str())), ("available", Value::Bool(available))]));
             }
-            let manifest = on_tokio(async { zeron_update::fetch_latest_on(zeron_cli::DEFAULT_EDGE_URL, Channel::Stable).await })
-                .await
-                .ok_or("failed")?
-                .map_err(|err| feed_outcome(&format!("{err:#}")))?;
-            *a.checked.borrow_mut() = Some((manifest.version.clone(), now_ms()));
-            a.publish();
-            let available = a.available();
-            Ok(Value::record([("latest", Value::from(manifest.version.as_str())), ("available", Value::Bool(available))]))
+            Err("unavailable".to_string())
         }
     });
     let a = about.clone();
@@ -302,12 +297,12 @@ pub fn install(cx: &mut WindowContext, host: &ScriptHost) {
             let desktop = a.desktop.borrow().clone();
             if let Some(desktop) = desktop {
                 if let Some(why) = desktop.status.borrow().as_ref().and_then(|s| s.held.clone()) {
-                    eprintln!("zeron-zgx: updates: held: {why}");
+                    eprintln!("kcode-zgx: updates: held: {why}");
                     return Err("held".to_string());
                 }
                 let moved_on = moved_on_to(&a.status.borrow(), APP_VERSION);
                 if let (Some(version), InstallKind::MacApp { bundle }) = (moved_on, &desktop.install) {
-                    zeron_update::relaunch_after_exit(std::path::Path::new("/usr/bin/open"), bundle);
+                    kcode_update::relaunch_after_exit(std::path::Path::new("/usr/bin/open"), bundle);
                     if let Some(windows) = a.windows.borrow().as_ref() {
                         windows.quit();
                     }
@@ -315,7 +310,7 @@ pub fn install(cx: &mut WindowContext, host: &ScriptHost) {
                 }
                 if matches!(*desktop.flow.borrow(), Flow::Ready { .. }) {
                     let version = desktop.install_for_restart().map_err(|message| {
-                        eprintln!("zeron-zgx: updates: install failed: {message}");
+                        eprintln!("kcode-zgx: updates: install failed: {message}");
                         publish();
                         "failed".to_string()
                     })?;
@@ -326,7 +321,7 @@ pub fn install(cx: &mut WindowContext, host: &ScriptHost) {
                         let done = stopped.clone();
                         engine.spawn(async move {
                             if let Err(error) = engine::get().stop().await {
-                                eprintln!("zeron-zgx: updates: the engine didn't stop: {error}");
+                                eprintln!("kcode-zgx: updates: the engine didn't stop: {error}");
                             }
                             done.set(true);
                         });
@@ -357,7 +352,7 @@ pub fn install(cx: &mut WindowContext, host: &ScriptHost) {
     host.action("about.channel", move |beta| {
         let Some(desktop) = a.desktop.borrow().clone() else { return };
         *desktop.note.borrow_mut() = None;
-        match zeron_update::desktop::choose_channel(&desktop.data_dir, beta.truthy()) {
+        match kcode_update::desktop::choose_channel(&desktop.data_dir, beta.truthy()) {
             Ok(_) => {
                 if matches!(*desktop.flow.borrow(), Flow::Ready { .. } | Flow::Failed { .. }) {
                     *desktop.flow.borrow_mut() = Flow::Idle;
@@ -419,13 +414,13 @@ fn start(about: &Rc<About>) {
 }
 
 fn already_there(on_disk: &str, offered: &str, open: &str) -> bool {
-    on_disk != open && !zeron_update::version_newer(offered, on_disk)
+    on_disk != open && !kcode_update::version_newer(offered, on_disk)
 }
 
 fn moved_on_to(status: &Json, app_version: &str) -> Option<String> {
     let update = &status["update"];
     let target = update["targetVersion"].as_str()?;
-    (update["state"].as_str() == Some("updated") && zeron_update::version_newer(target, app_version))
+    (update["state"].as_str() == Some("updated") && kcode_update::version_newer(target, app_version))
         .then(|| target.to_owned())
 }
 
@@ -441,7 +436,7 @@ impl About {
         let theirs = self.status.borrow()["latestVersion"].as_str().map(String::from);
         let ours = self.checked.borrow().as_ref().map(|(v, _)| v.clone());
         match (theirs, ours) {
-            (Some(a), Some(b)) => Some(if zeron_update::version_newer(&b, &a) { b } else { a }),
+            (Some(a), Some(b)) => Some(if kcode_update::version_newer(&b, &a) { b } else { a }),
             (a, b) => a.or(b),
         }
     }
@@ -451,7 +446,7 @@ impl About {
             return desktop.available().is_some();
         }
         match (self.latest(), self.engine_version()) {
-            (Some(latest), Some(current)) => zeron_update::version_newer(&latest, &current),
+            (Some(latest), Some(current)) => kcode_update::version_newer(&latest, &current),
             _ => self.status.borrow()["updateAvailable"].as_bool().unwrap_or(false),
         }
     }
@@ -530,15 +525,6 @@ fn apply_outcome(error: &str) -> &'static str {
     }
 }
 
-fn feed_outcome(error: &str) -> String {
-    let lower = error.to_ascii_lowercase();
-    if lower.contains("error sending request") || lower.contains("dns") || lower.contains("connect") || lower.contains("timed out") {
-        "offline".into()
-    } else {
-        "failed".into()
-    }
-}
-
 fn app_build() -> String {
     std::env::current_exe()
         .and_then(std::fs::metadata)
@@ -546,12 +532,6 @@ fn app_build() -> String {
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or_else(String::new, |d| d.as_secs().to_string())
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
 }
 
 #[cfg(test)]

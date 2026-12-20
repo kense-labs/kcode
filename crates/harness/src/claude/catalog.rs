@@ -1,10 +1,10 @@
-use zeron_proto::{Model, ModelOption, ModelOptionChoice, ReasoningLevel};
+use kcode_proto::{Model, ModelOption, ModelOptionChoice, ReasoningLevel};
 
 pub(crate) const ULTRATHINK_PREFIX: &str = "Ultrathink:\n";
 
 pub(crate) fn apply_ultrathink(reasoning: Option<ReasoningLevel>, text: &str) -> String {
     if reasoning == Some(ReasoningLevel::Ultrathink)
-        && zeron_proto::invocation::leading_command(text).is_none()
+        && kcode_proto::invocation::leading_command(text).is_none()
     {
         format!("{ULTRATHINK_PREFIX}{text}")
     } else {

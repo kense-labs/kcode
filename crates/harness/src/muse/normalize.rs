@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
-use zeron_proto::{AgentEvent, DoneStatus, TodoItem, TodoStatus, ToolCall, ToolDiff};
+use kcode_proto::{AgentEvent, DoneStatus, TodoItem, TodoStatus, ToolCall, ToolDiff};
 
 const SHADOWED_TOOLS: &[&str] = &["subagent_spawn", "request_user_input"];
 
@@ -317,8 +317,8 @@ fn tool_call(tool: &str, args: &Value) -> ToolCall {
                 })
                 .collect(),
         },
-        name if name.starts_with("zeron_") => ToolCall::Mcp {
-            server: "zeron".into(),
+        name if name.starts_with("kcode_") => ToolCall::Mcp {
+            server: "kcode".into(),
             tool: name[6..].into(),
             input: Some(args.clone()),
         },

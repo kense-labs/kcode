@@ -11,9 +11,9 @@ param(
   [string] $BeforeExe = ""
 )
 $ErrorActionPreference = "Stop"
-$rig = "$env:TEMP\zeron-rig"
+$rig = "$env:TEMP\kcode-rig"
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-$exe = if ($Label -eq "after") { "$repo\target\debug\zeron-engine.exe" } else { if ($BeforeExe) { $BeforeExe } else { "$repo\..\zeron-before\target-before\debug\zeron-engine.exe" } }
+$exe = if ($Label -eq "after") { "$repo\target\debug\kcode-engine.exe" } else { if ($BeforeExe) { $BeforeExe } else { "$repo\..\kcode-before\target-before\debug\kcode-engine.exe" } }
 $c = "$repo\scripts\provider-update-rig\rigclient\target\debug\rigclient.exe"
 if ($Port -eq 27654) { throw "never the real engine's port" }
 
@@ -23,14 +23,14 @@ $data = "$run\data"; $home_ = "$run\home"
 foreach ($d in $data, $home_, "$home_\AppData\Roaming", "$home_\AppData\Local", "$run\tmp") { New-Item -ItemType Directory -Force $d | Out-Null }
 
 $vars = @{
-  ZERON_DATA_DIR = $data; ZERON_IPC_PORT = "$Port"
-  ZERON_EDGE_URL = "http://127.0.0.1:1"; ZERON_DISABLE_NOTIFICATIONS = "1"; ZERON_AUTO_UPDATE = "0"
-  ZERON_NO_LOGIN_SHELL = "1"
+  KCODE_DATA_DIR = $data; KCODE_IPC_PORT = "$Port"
+  KCODE_EDGE_URL = "http://127.0.0.1:1"; KCODE_DISABLE_NOTIFICATIONS = "1"; KCODE_AUTO_UPDATE = "0"
+  KCODE_NO_LOGIN_SHELL = "1"
   USERPROFILE = $home_; HOME = $home_
   APPDATA = "$home_\AppData\Roaming"; LOCALAPPDATA = "$home_\AppData\Local"
   TEMP = "$run\tmp"; TMP = "$run\tmp"
   PATH = (@($ExtraPath) + @("C:\Windows\System32", "C:\Windows", "C:\Windows\System32\Wbem", "C:\Windows\System32\WindowsPowerShell\v1.0")) -join ";"
-  RUST_LOG = "info,zeron_engine=debug"
+  RUST_LOG = "info,kcode_engine=debug"
 }
 $pins = @{ "claude-code"="CLAUDE_CODE_EXECUTABLE"; codex="CODEX_EXECUTABLE"; grok="GROK_EXECUTABLE"; devin="DEVIN_EXECUTABLE"
            fx="FX_EXECUTABLE"; hermes="HERMES_EXECUTABLE"; pi="PI_EXECUTABLE"; opencode="OPENCODE_EXECUTABLE"

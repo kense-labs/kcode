@@ -11,39 +11,39 @@ local recipe = ui.variants {
 	variants = {
 		tone = {
 			primary = {
-				bg = "$zeron.primary.bg",
-				color = "$zeron.primary.text",
-				hover = { bg = "$zeron.primary.hover" },
-				active = { bg = "$zeron.primary.active" },
+				bg = "$kcode.primary.bg",
+				color = "$kcode.primary.text",
+				hover = { bg = "$kcode.primary.hover" },
+				active = { bg = "$kcode.primary.active" },
 			},
 			secondary = {
-				bg = "$zeron.secondary.bg",
+				bg = "$kcode.secondary.bg",
 				color = "$text.primary",
-				hover = { bg = "$zeron.secondary.hover" },
-				active = { bg = "$zeron.secondary.active" },
+				hover = { bg = "$kcode.secondary.hover" },
+				active = { bg = "$kcode.secondary.active" },
 			},
 			ghost = {
 				bg = "#00000000",
 				color = "$text.secondary",
-				hover = { bg = "$zeron.secondary.bg", color = "$text.primary" },
-				active = { bg = "$zeron.secondary.hover", color = "$text.primary" },
+				hover = { bg = "$kcode.secondary.bg", color = "$text.primary" },
+				active = { bg = "$kcode.secondary.hover", color = "$text.primary" },
 			},
 			accent = {
 				bg = "$accent",
 				color = "$accent.text",
 				hover = { bg = "$accent.hover" },
-				active = { bg = "$zeron.accent.active" },
+				active = { bg = "$kcode.accent.active" },
 			},
 			danger = {
-				bg = "$zeron.destructive.bg",
-				color = "$zeron.destructive.text",
-				hover = { bg = "$zeron.destructive.hover" },
-				active = { bg = "$zeron.destructive.active" },
+				bg = "$kcode.destructive.bg",
+				color = "$kcode.destructive.text",
+				hover = { bg = "$kcode.destructive.hover" },
+				active = { bg = "$kcode.destructive.active" },
 			},
 		},
 		size = {
-			xs = { h = 24, px = "$zeron.space.tight", rounded = "$radius.lg", text_size = "$font.size.sm" },
-			sm = { h = 28, px = "$zeron.space.snug", rounded = "$radius.md", text_size = "$font.size.sm" },
+			xs = { h = 24, px = "$kcode.space.tight", rounded = "$radius.lg", text_size = "$font.size.sm" },
+			sm = { h = 28, px = "$kcode.space.snug", rounded = "$radius.md", text_size = "$font.size.sm" },
 			md = { h = "$control.height", px = "$space.3", rounded = "$radius.lg", text_size = "$font.size.md" },
 			lg = { h = 40, px = "$space.5", rounded = "$radius.lg", text_size = "$font.size.lg" },
 		},
@@ -73,11 +73,11 @@ export type Props = Merge<ContainerProps, {
 }>
 
 local INK: { [string]: string } = {
-	primary = "$zeron.primary.text",
+	primary = "$kcode.primary.text",
 	secondary = "$text.primary",
 	ghost = "$text.secondary",
 	accent = "$accent.text",
-	danger = "$zeron.destructive.text",
+	danger = "$kcode.destructive.text",
 }
 local SPIN: { [string]: number } = { sm = 12, md = 14, lg = 16 }
 

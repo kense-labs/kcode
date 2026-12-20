@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
-pub use zeron_proto::{EngineInfo, HarnessId, WorkspaceScope};
-use zeron_rpc::{RpcError, RpcReply, RpcService, methods};
+pub use kcode_proto::{EngineInfo, HarnessId, WorkspaceScope};
+use kcode_rpc::{RpcError, RpcReply, RpcService, methods};
 
-use zeron_sync::DocsStore;
+use kcode_sync::DocsStore;
 
 pub mod acp_registry;
 pub mod agent_accounts;
@@ -20,7 +20,7 @@ pub fn build_id() -> &'static str {
             .ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_secs());
-        format!("{}.{built}", env!("ZERON_GIT_COMMIT"))
+        format!("{}.{built}", env!("KCODE_GIT_COMMIT"))
     })
 }
 
@@ -124,22 +124,22 @@ pub use workspace_host::{
     DEFAULT_ORG_ID, DEFAULT_USER_ID, WORKSPACE_DOC_ID, WorkspaceHost, WorkspaceHostConfig,
 };
 pub use workspace_search::WorkspaceSearch;
-pub use zeron_preview::Scope as PreviewScope;
+pub use kcode_preview::Scope as PreviewScope;
 
 pub(crate) const LEGACY_UNKNOWN_DEVICE_NAME: &str = "unknown-device";
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
     #[error(transparent)]
-    Token(#[from] zeron_rpc::TokenError),
+    Token(#[from] kcode_rpc::TokenError),
     #[error("doc: {0}")]
-    Doc(#[from] zeron_doc::DocError),
+    Doc(#[from] kcode_doc::DocError),
     #[error("journal: {0}")]
     Journal(#[from] run_journal::JournalError),
     #[error("store: {0}")]
-    Store(#[from] zeron_sync::StoreError),
+    Store(#[from] kcode_sync::StoreError),
     #[error("harness: {0}")]
-    Harness(#[from] zeron_harness::HarnessError),
+    Harness(#[from] kcode_harness::HarnessError),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error("{0}")]
@@ -176,7 +176,7 @@ pub struct EngineCore {
     pub commands: commands::Commands,
     pub remote_terminals: remote_terminals::RemoteTerminals,
     pub project_actions: ProjectActionsStore,
-    pub previews: zeron_preview::PreviewService,
+    pub previews: kcode_preview::PreviewService,
     pub change_requests: CheckoutChangeRequests,
     pub diff_sync: CheckoutDiffSync,
     pub spaces_sync: SpacesSync,
@@ -190,11 +190,11 @@ pub struct EngineCore {
     pub mcp_servers: Arc<mcp_servers::McpServers>,
     workspace_scope: WorkspaceScope,
     auth: std::sync::Mutex<Option<Auth>>,
-    links: std::sync::Mutex<Option<Arc<zeron_rpc::LinkCache>>>,
-    updater: std::sync::Mutex<Option<zeron_update::Updater>>,
+    links: std::sync::Mutex<Option<Arc<kcode_rpc::LinkCache>>>,
+    updater: std::sync::Mutex<Option<kcode_update::Updater>>,
     updater_wake: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
     cloud: std::sync::Mutex<Option<runner::CloudRunner>>,
-    _agent_ledger: zeron_harness::process::registry::Attachment,
+    _agent_ledger: kcode_harness::process::registry::Attachment,
     _instance_lock: InstanceLock,
 }
 
@@ -205,8 +205,8 @@ impl EngineCore {
         default_harness: HarnessId,
         edge: Option<EdgeConfig>,
     ) -> Result<Self, EngineError> {
-        let org_id = env_or("ZERON_ORG_ID", DEFAULT_ORG_ID);
-        let user_id = env_or("ZERON_USER_ID", DEFAULT_USER_ID);
+        let org_id = env_or("KCODE_ORG_ID", DEFAULT_ORG_ID);
+        let user_id = env_or("KCODE_USER_ID", DEFAULT_USER_ID);
         let profile = EngineProfile::development(data_dir, &org_id, &user_id);
         Self::assemble_with_profile(profile, registry, default_harness, edge)
     }
@@ -245,8 +245,8 @@ impl EngineCore {
         let data_dir = profile.device_root();
         std::fs::create_dir_all(data_dir)?;
         update_trial::refuse_mid_update(data_dir)?;
-        let agent_ledger = zeron_harness::process::registry::attach(data_dir);
-        zeron_harness::process::registry::sweep_in_background(data_dir);
+        let agent_ledger = kcode_harness::process::registry::attach(data_dir);
+        kcode_harness::process::registry::sweep_in_background(data_dir);
         let legacy_uploads_root = profile.claim_legacy_uploads_root()?;
         let device_id = load_or_create_device_id(data_dir)?;
         registry.load_prefs(data_dir);
@@ -266,7 +266,7 @@ impl EngineCore {
                 edge: edge.clone(),
             },
         );
-        let holds_work = zeron_update::transaction::in_trial() || wake_update::armed();
+        let holds_work = kcode_update::transaction::in_trial() || wake_update::armed();
         if holds_work {
             doc_host.hold_work();
         }
@@ -326,7 +326,7 @@ impl EngineCore {
         let mcp_servers = mcp_servers::McpServers::new(&profile, data_dir, &device_id, edge.as_ref());
         sessions.set_mcp_servers(mcp_servers.clone());
         if let Some(bin_dir) = managed::ensure_cli_shim(data_dir) {
-            zeron_harness::set_zeron_cli_bin_dir(bin_dir);
+            kcode_harness::set_kcode_cli_bin_dir(bin_dir);
             sessions.set_cli_shim_ready(true);
         } else {
             sessions.set_cli_shim_ready(false);
@@ -369,7 +369,7 @@ impl EngineCore {
         commands.follow_chats(workspace.watch_chats());
         let project_actions = ProjectActionsStore::open(profile.store_root())?;
         doc_host.set_project_action_runtime(project_actions.clone(), terminals.clone());
-        let previews = zeron_preview::PreviewService::new(
+        let previews = kcode_preview::PreviewService::new(
             profile.store_root().join("previews.json"),
             device_id.clone(),
             local_device_name(&device_id),
@@ -489,7 +489,7 @@ impl EngineCore {
         self.workspace_scope
     }
 
-    pub fn update_quiescence(&self, cloud: bool) -> zeron_update::QuiescentCheck {
+    pub fn update_quiescence(&self, cloud: bool) -> kcode_update::QuiescentCheck {
         let sessions = self.sessions.clone();
         let terminals = self.terminals.clone();
         let commands = self.commands.clone();
@@ -517,7 +517,7 @@ impl EngineCore {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         slot.get_or_insert_with(|| {
-            let dev_user = std::env::var("ZERON_EDGE_TOKEN")
+            let dev_user = std::env::var("KCODE_EDGE_TOKEN")
                 .ok()
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or_else(|| "dev-user".into());
@@ -528,7 +528,7 @@ impl EngineCore {
         .clone()
     }
 
-    pub fn set_links(&self, links: Arc<zeron_rpc::LinkCache>) {
+    pub fn set_links(&self, links: Arc<kcode_rpc::LinkCache>) {
         self.doc_host.set_links(links.clone());
         self.plugins.set_links(links.clone());
         *self
@@ -537,7 +537,7 @@ impl EngineCore {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(links);
     }
 
-    pub fn links(&self) -> Option<Arc<zeron_rpc::LinkCache>> {
+    pub fn links(&self) -> Option<Arc<kcode_rpc::LinkCache>> {
         self.links
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -551,14 +551,14 @@ impl EngineCore {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(handle);
     }
 
-    pub fn set_updater(&self, updater: zeron_update::Updater) {
+    pub fn set_updater(&self, updater: kcode_update::Updater) {
         *self
             .updater
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(updater);
     }
 
-    pub fn updater(&self) -> Option<zeron_update::Updater> {
+    pub fn updater(&self) -> Option<kcode_update::Updater> {
         self.updater
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -568,7 +568,7 @@ impl EngineCore {
     pub async fn dial_device(
         &self,
         device_id: &str,
-    ) -> Result<Arc<zeron_rpc::RpcClient>, EngineError> {
+    ) -> Result<Arc<kcode_rpc::RpcClient>, EngineError> {
         let links = self
             .links()
             .ok_or_else(|| EngineError::Other("peer links unavailable (offline)".into()))?;
@@ -578,16 +578,16 @@ impl EngineCore {
             .map_err(|e| EngineError::Other(e.to_string()))
     }
 
-    pub fn start_host_relay(&self, edge_url: &str) -> zeron_rpc::HostRelay {
+    pub fn start_host_relay(&self, edge_url: &str) -> kcode_rpc::HostRelay {
         let auth = self.auth();
         let mut config =
-            zeron_rpc::HostRelayConfig::new(edge_url, self.device_id.clone(), Arc::new(auth));
+            kcode_rpc::HostRelayConfig::new(edge_url, self.device_id.clone(), Arc::new(auth));
         if runner::is_cloud_platform() {
             config.max_jitter = std::time::Duration::from_millis(100);
             config.on_connected = Some(Arc::new(|| wake_trace::mark(wake_trace::Stage::Relay)));
         }
         let doc_host = self.doc_host.clone();
-        let on_nudge: zeron_rpc::NudgeHandler = Arc::new(move |chat_id: String| {
+        let on_nudge: kcode_rpc::NudgeHandler = Arc::new(move |chat_id: String| {
             wake_trace::mark(wake_trace::Stage::Nudge);
             match doc_host.enqueue_wakeup(&chat_id) {
                 Ok(()) => true,
@@ -601,7 +601,7 @@ impl EngineCore {
         if let Some(activity) = self.relay_activity() {
             service = activity.wrap(service);
         }
-        zeron_rpc::HostRelay::spawn(config, service, on_nudge)
+        kcode_rpc::HostRelay::spawn(config, service, on_nudge)
     }
 
     pub fn rpc_service(&self) -> Arc<EngineRpc> {
@@ -733,7 +733,7 @@ pub struct Engine {
 
 pub struct EngineRuntime {
     core: EngineCore,
-    host_relay: std::sync::Mutex<Option<zeron_rpc::HostRelay>>,
+    host_relay: std::sync::Mutex<Option<kcode_rpc::HostRelay>>,
     notifier: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -831,23 +831,15 @@ impl Engine {
     }
 
     pub async fn build_auth(config: &EngineConfig) -> Auth {
-        match runner::RunnerIdentity::load(&config.data_dir) {
-            Ok(Some(identity)) => {
-                let auth_config = AuthConfig::new(identity.edge_url(), config.data_dir.clone());
-                return Auth::new_runner(auth_config, Arc::new(identity));
-            }
-            Ok(None) => {}
-            Err(err) => tracing::error!(error = %err, "runner identity unusable; ignoring it"),
-        }
         let mut auth_config = AuthConfig::new(config.edge_url.clone(), config.data_dir.clone());
         auth_config.workos_client_id = config.workos_client_id.clone();
-        if let Ok(base) = std::env::var("ZERON_WORKOS_API_BASE")
+        if let Ok(base) = std::env::var("KCODE_WORKOS_API_BASE")
             && !base.trim().is_empty()
         {
             auth_config.workos_api_base = base;
         }
         auth_config.callback_port = Some(
-            std::env::var("ZERON_CALLBACK_PORT")
+            std::env::var("KCODE_CALLBACK_PORT")
                 .ok()
                 .and_then(|p| p.parse().ok())
                 .unwrap_or(27641),
@@ -858,16 +850,8 @@ impl Engine {
         Auth::new(auth_config)
     }
 
-    pub fn initial_workspace_scope(auth: &Auth) -> WorkspaceScope {
-        if auth.is_runner() {
-            WorkspaceScope::Synced
-        } else if !auth.workos_enabled() {
-            WorkspaceScope::Development
-        } else if auth.loaded_workos_session() && !auth.keeps_chats_local() {
-            WorkspaceScope::Synced
-        } else {
-            WorkspaceScope::Local
-        }
+    pub fn initial_workspace_scope(_auth: &Auth) -> WorkspaceScope {
+        WorkspaceScope::Local
     }
 
     pub fn resolve_profile(
@@ -886,10 +870,10 @@ impl Engine {
                     .filter(|org| !org.is_empty());
                 let org_id = dev_token_org
                     .or(config.org_id.clone())
-                    .unwrap_or_else(|| env_or("ZERON_ORG_ID", DEFAULT_ORG_ID));
+                    .unwrap_or_else(|| env_or("KCODE_ORG_ID", DEFAULT_ORG_ID));
                 let user_id = auth
                     .user_id()
-                    .unwrap_or_else(|| env_or("ZERON_USER_ID", DEFAULT_USER_ID));
+                    .unwrap_or_else(|| env_or("KCODE_USER_ID", DEFAULT_USER_ID));
                 Ok(Some(EngineProfile::development(
                     &config.data_dir,
                     &org_id,
@@ -923,12 +907,12 @@ impl Engine {
         Ok(EngineInfo {
             device_id: load_or_create_device_id(&config.data_dir)?,
             workspace_scope,
-            cursor_sdk_version: Some(zeron_harness::CursorHarness::sdk_version().into()),
+            cursor_sdk_version: Some(kcode_harness::CursorHarness::sdk_version().into()),
             capabilities: {
-                let mut capabilities = zeron_proto::capabilities::current();
+                let mut capabilities = kcode_proto::capabilities::current();
                 if desktop_notify::enabled() {
                     capabilities
-                        .push(zeron_proto::capabilities::DESKTOP_NOTIFICATIONS_V1.to_string());
+                        .push(kcode_proto::capabilities::DESKTOP_NOTIFICATIONS_V1.to_string());
                 }
                 capabilities
             },
@@ -974,7 +958,7 @@ impl Engine {
                 .is_some_and(|token| !token.trim().is_empty()),
         };
         if edge_enabled {
-            zeron_sync::net_path::spawn_path_monitor();
+            kcode_sync::net_path::spawn_path_monitor();
         }
         let device_id = load_or_create_device_id(profile.device_root())?;
         let edge = edge_enabled.then(|| {
@@ -1010,13 +994,13 @@ impl Engine {
             )));
         if let Some(identity) = auth.runner_identity() {
             if runner::is_cloud_platform()
-                && let Some((dir, (major, minor, patch))) = zeron_harness::newest_node_dir()
+                && let Some((dir, (major, minor, patch))) = kcode_harness::newest_node_dir()
             {
                 tracing::info!(dir = %dir.display(), version = %format!("{major}.{minor}.{patch}"),
                     "agents run on the machine's newest Node");
-                zeron_harness::prefer_node_dir(dir);
+                kcode_harness::prefer_node_dir(dir);
             }
-            let tokens: Arc<dyn zeron_rpc::TokenSource> = Arc::new(auth.clone());
+            let tokens: Arc<dyn kcode_rpc::TokenSource> = Arc::new(auth.clone());
             wake_trace::report_to(identity.edge_url(), tokens.clone());
             let broker = credentials::CredentialBroker::new(
                 credentials::BrokerConfig::detect(&device_root),
@@ -1073,7 +1057,7 @@ impl Engine {
         let preview_device = core.device_id.clone();
         let preview_terminals = core.terminals.clone();
         let preview_sessions = core.sessions.clone();
-        let projects = Arc::new(move || zeron_preview::Scope {
+        let projects = Arc::new(move || kcode_preview::Scope {
             chats: preview_chats
                 .borrow()
                 .iter()
@@ -1081,7 +1065,7 @@ impl Engine {
                 .filter_map(|chat| Some((chat.id.clone(), std::path::PathBuf::from(chat.cwd.clone()?))))
                 .collect(),
             terminals: preview_terminals.chats(),
-            reserved_ports: zeron_harness::agent_ports::reserved(),
+            reserved_ports: kcode_harness::agent_ports::reserved(),
             live: preview_sessions.active_count() > 0 || preview_terminals.any_open(),
         });
         {
@@ -1090,7 +1074,7 @@ impl Engine {
             let mut terminals = core.terminals.watch_opened();
             let mut chats = core.workspace.watch_chats();
             let device = core.device_id.clone();
-            let folders = move |chats: &[zeron_proto::Chat]| -> Vec<(String, Option<String>)> {
+            let folders = move |chats: &[kcode_proto::Chat]| -> Vec<(String, Option<String>)> {
                 chats
                     .iter()
                     .filter(|chat| chat.device_id == device)
@@ -1114,55 +1098,22 @@ impl Engine {
                 }
             });
         }
-        let preview_signaling = edge_enabled.then(|| zeron_preview::signaling::Config {
+        let preview_signaling = edge_enabled.then(|| kcode_preview::signaling::Config {
             edge_url: config.edge_url.clone(),
             org_id: preview_org,
             tokens: Arc::new(auth.clone()),
         });
         tokio::task::yield_now().await;
         core.previews.start(projects, preview_signaling).await?;
-        let quiescent = core.update_quiescence(runner::is_cloud_platform());
-        core.harness_updates.set_compatibility_feed(format!(
-            "{}/releases/harness-compatibility.json",
-            config.edge_url.trim_end_matches('/')
-        ));
-        zeron_update::channel::set_data_dir(&config.data_dir);
-        let updater = zeron_update::Updater::spawn(config.edge_url.clone(), Some(quiescent));
-        updater.follow_wakes(zeron_sync::wake::subscribe());
-        let version_change_docs = core.doc_host.downgrade();
-        let version_change_registry = core.workspace.downgrade();
-        zeron_update::set_before_restart(move || {
-            let (Some(version_change_docs), Some(version_change_registry)) =
-                (version_change_docs.upgrade(), version_change_registry.upgrade())
-            else {
-                return;
-            };
-            version_change_docs.store().stop_snapshot_deltas();
-            version_change_registry.flush();
-            version_change_docs.prepare_for_version_change();
-        });
-        if let Some(mut token_changes) = edge
-            .as_ref()
-            .filter(|_| !runner::is_cloud_platform())
-            .and_then(EdgeConfig::token_changes)
-        {
-            let updater_for_tokens = updater.clone();
-            let wake = tokio::spawn(async move {
-                while token_changes.changed().await.is_ok() {
-                    updater_for_tokens.check_now();
-                }
-            });
-            core.set_updater_wake(wake);
-        }
-        core.set_updater(updater);
+        kcode_update::channel::set_data_dir(&config.data_dir);
         tracing::info!(device_id = %core.device_id, "engine core assembled");
         if !runner::is_cloud_platform() {
-            zeron_harness::acp::prewarm_managed_adapters();
+            kcode_harness::acp::prewarm_managed_adapters();
         }
 
         let host_relay = edge.as_ref().map(|edge| {
             let mut link_config =
-                zeron_rpc::LinkCacheConfig::new(edge.url.clone(), Arc::new(auth.clone()));
+                kcode_rpc::LinkCacheConfig::new(edge.url.clone(), Arc::new(auth.clone()));
             let workspace_for_liveness = core.workspace.clone();
             link_config.liveness = Some(Arc::new(move |device_id: &str| {
                 workspace_for_liveness.peer_liveness(device_id)
@@ -1171,9 +1122,9 @@ impl Engine {
             link_config.caller_proof = Some(Arc::new(move |target: &str, conn_id: &str, ts: i64| {
                 let (key, signature) =
                     plugins::signing::device_link_proof(&proof_dir, target, conn_id, ts)?;
-                Some(zeron_rpc::CallerProof { device: proof_device.clone(), key, signature })
+                Some(kcode_rpc::CallerProof { device: proof_device.clone(), key, signature })
             }));
-            let links = zeron_rpc::LinkCache::new(link_config);
+            let links = kcode_rpc::LinkCache::new(link_config);
             let links_for_presence = links.clone();
             core.workspace
                 .set_peer_alive_hook(Arc::new(move |device_id: &str| {
@@ -1199,22 +1150,6 @@ impl Engine {
 
         std::fs::create_dir_all(&config.data_dir)?;
         update_trial::boot(&config.data_dir)?;
-        if let Some(identity) = runner::bootstrap(&config.data_dir, &config.edge_url).await? {
-            wake_trace::enable(&config.data_dir);
-            if identity.edge_url() != config.edge_url.trim_end_matches('/') {
-                tracing::info!(edge = %identity.edge_url(), "runner: using the edge this device enrolled with");
-                config.edge_url = identity.edge_url().to_string();
-            }
-            tracing::info!(device = %identity.device_id(), org = %identity.org_id(),
-                platform = %runner::device_platform(), "runner: Cloud device mode");
-            let session = runner::CloudSession::resolve(&config.data_dir);
-            if let Some(session) = &session {
-                tracing::info!(chat = %session.chat_id, account = %session.account,
-                    "runner: Cloud session machine");
-            }
-            runner::set_session(session);
-            wake_update::arm();
-        }
         let auth = Self::build_auth(&config).await;
         let mut auth_state = auth.watch_state();
         let workspace_scope = Self::initial_workspace_scope(&auth);
@@ -1244,14 +1179,14 @@ impl Engine {
         runtime
             .core()
             .sessions
-            .set_ipc_token_file(zeron_rpc::ipc_auth::agent_token_path(&config.data_dir));
+            .set_ipc_token_file(kcode_rpc::ipc_auth::agent_token_path(&config.data_dir));
         if let Err(err) = runtime
             .core()
             .sessions
             .serve_mcp_endpoint(runtime.core().rpc_service())
             .await
         {
-            tracing::warn!(error = %err, "agent MCP endpoint not served; agents get `zeron mcp`");
+            tracing::warn!(error = %err, "agent MCP endpoint not served; agents get `kcode mcp`");
         }
         runtime.core().sessions.set_ipc_port(config.ipc_port);
         update_trial::prove_and_commit(runtime.core(), &config);
@@ -1263,7 +1198,7 @@ impl Engine {
 
         tokio::select! {
             result = shutdown_signal() => {
-                zeron_update::transaction::note_trial_interrupted();
+                kcode_update::transaction::note_trial_interrupted();
                 result?
             }
             requested = stop_rx.recv() => {
@@ -1294,8 +1229,8 @@ fn watch_store_corruption(store: PathBuf, restart: bool) -> tokio::task::JoinHan
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            if zeron_sync::corruption_seen() {
-                zeron_sync::request_store_check(&store);
+            if kcode_sync::corruption_seen() {
+                kcode_sync::request_store_check(&store);
                 if restart {
                     tracing::error!("the docs store is damaged; restarting to rebuild it");
                     std::process::exit(STORE_DAMAGED_EXIT);
@@ -1343,12 +1278,12 @@ async fn shutdown_signal() -> std::io::Result<()> {
 pub async fn serve_ipc(
     port: u16,
     data_dir: &Path,
-    service: std::sync::Arc<dyn zeron_rpc::RpcService>,
+    service: std::sync::Arc<dyn kcode_rpc::RpcService>,
 ) -> std::io::Result<tokio::task::JoinHandle<()>> {
-    let tokens = zeron_rpc::ipc_auth::issue_tokens(data_dir)?;
+    let tokens = kcode_rpc::ipc_auth::issue_tokens(data_dir)?;
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     tracing::info!(port, "IPC server listening");
-    Ok(tokio::spawn(zeron_rpc::serve_ws_listener_scoped(
+    Ok(tokio::spawn(kcode_rpc::serve_ws_listener_scoped(
         listener, service, tokens,
     )))
 }
@@ -1370,7 +1305,7 @@ pub async fn terminal_sign_in(auth: &Auth) -> Result<(), EngineError> {
             AuthState::NeedsOrganization { user } => {
                 if !interactive {
                     return Err(EngineError::Other(format!(
-                        "signed in as {} but no workspace is selected — run `zeron login` on this machine to pick one",
+                        "signed in as {} but no workspace is selected — run `kcode login` on this machine to pick one",
                         user.email
                     )));
                 }
@@ -1382,12 +1317,12 @@ pub async fn terminal_sign_in(auth: &Auth) -> Result<(), EngineError> {
             AuthState::SignedOut => {
                 if !interactive {
                     return Err(EngineError::Other(
-                        "not signed in — run `zeron login` on this machine first".into(),
+                        "not signed in — run `kcode login` on this machine first".into(),
                     ));
                 }
                 if stdin_reader.is_none() {
                     let url = auth.start_headless_sign_in();
-                    println!("Sign in to Zeron:\n\n  {url}\n");
+                    println!("Sign in to KCode:\n\n  {url}\n");
                     println!("Then paste the code shown in the browser here and press enter.");
                     let auth = auth.clone();
                     stdin_reader = Some(tokio::spawn(async move {
@@ -1439,7 +1374,7 @@ async fn run_org_onboarding(auth: Auth) {
         Ok(orgs) => orgs,
         Err(err) => {
             println!(
-                "Could not list workspaces ({err}) — create or select one from the Zeron UI to continue."
+                "Could not list workspaces ({err}) — create or select one from the KCode UI to continue."
             );
             return;
         }
@@ -1500,7 +1435,7 @@ async fn run_org_onboarding(auth: Auth) {
 fn local_device_name(device_id: &str) -> String {
     select_local_device_name(
         [
-            std::env::var("ZERON_DEVICE_NAME").ok(),
+            std::env::var("KCODE_DEVICE_NAME").ok(),
             native_friendly_device_name(),
             std::env::var("HOSTNAME").ok(),
             gethostname::gethostname().into_string().ok(),

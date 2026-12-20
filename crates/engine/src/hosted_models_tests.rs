@@ -298,41 +298,28 @@ fn unknown_fields_and_harnesses_are_allowed_for_newer_lists() {
 }
 
 #[test]
-fn the_staging_list_on_the_edge_is_valid() {
-    let list = validate(include_bytes!("../../../edge/src/models/staging-v1.json")).unwrap();
-    let claude = &list.harnesses["claude-code"];
-    assert!(!claude.models.is_empty());
-    let builtin = zeron_harness::claude::catalog::static_models();
-    let models = apply(builtin.clone(), claude, Some("2.1.322"), Source::BuiltIn);
-    for model in &builtin {
-        assert!(models.iter().any(|m| m.id == model.id), "{}", model.id);
-    }
-    assert_eq!(models.iter().filter(|m| m.default).count(), 1);
-}
-
-#[test]
-fn only_https_on_zeron_sh_may_serve_the_list() {
+fn only_https_on_kcode_sh_may_serve_the_list() {
     for (edge, url) in [
         (
-            "https://edge.zeron.sh",
-            Some("https://edge.zeron.sh/models/v1.json"),
+            "https://edge.kcode.sh",
+            Some("https://edge.kcode.sh/models/v1.json"),
         ),
         (
-            "https://edge.zeron.sh/",
-            Some("https://edge.zeron.sh/models/v1.json"),
+            "https://edge.kcode.sh/",
+            Some("https://edge.kcode.sh/models/v1.json"),
         ),
         (
-            "https://staging.zeron.sh",
-            Some("https://staging.zeron.sh/models/v1.json"),
+            "https://staging.kcode.sh",
+            Some("https://staging.kcode.sh/models/v1.json"),
         ),
-        ("https://zeron.sh", Some("https://zeron.sh/models/v1.json")),
-        ("http://edge.zeron.sh", None),
-        ("https://edge.zeron.sh:8443", None),
-        ("https://zeron.sh.evil.example", None),
-        ("https://evilzeron.sh", None),
-        ("https://user@edge.zeron.sh", None),
+        ("https://kcode.sh", Some("https://kcode.sh/models/v1.json")),
+        ("http://edge.kcode.sh", None),
+        ("https://edge.kcode.sh:8443", None),
+        ("https://kcode.sh.evil.example", None),
+        ("https://evilkcode.sh", None),
+        ("https://user@edge.kcode.sh", None),
         (
-            "https://zeron-edge-staging.sylasincorporated.workers.dev",
+            "https://kcode-edge-staging.sylasincorporated.workers.dev",
             None,
         ),
         ("http://127.0.0.1:27640", None),
@@ -465,7 +452,7 @@ async fn a_404_retires_the_list() {
 #[test]
 fn a_corrupt_disk_copy_is_ignored() {
     let dir = tempfile::tempdir().unwrap();
-    let url = "https://edge.zeron.sh/models/v1.json".to_owned();
+    let url = "https://edge.kcode.sh/models/v1.json".to_owned();
     let path = dir.path().join("model-catalogs").join("hosted-v1.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     for body in [

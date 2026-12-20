@@ -8,13 +8,13 @@ end
 
 function M.metrics(): Metrics
 	return {
-		radius = n("zeron.island.radius", 12),
-		inset = n("zeron.island.inset", 6),
-		pad = n("zeron.island.pad", 4),
-		control = n("zeron.island.control", 24),
-		gap = n("zeron.island.gap", 2),
-		group = n("zeron.island.group", 8),
-		blur = n("zeron.island.blur", 20),
+		radius = n("kcode.island.radius", 12),
+		inset = n("kcode.island.inset", 6),
+		pad = n("kcode.island.pad", 4),
+		control = n("kcode.island.control", 24),
+		gap = n("kcode.island.gap", 2),
+		group = n("kcode.island.group", 8),
+		blur = n("kcode.island.blur", 20),
 	}
 end
 
@@ -24,10 +24,10 @@ function M.thickness(): number
 end
 
 function M.glass(props: { [any]: any }): { [any]: any }
-	props.rounded = "$zeron.island.radius"
-	props.bg = "$zeron.island.tint"
-	props.backdrop_blur = "$zeron.island.blur"
-	props.shadow = "$zeron.island.shadow"
+	props.rounded = "$kcode.island.radius"
+	props.bg = "$kcode.island.tint"
+	props.backdrop_blur = "$kcode.island.blur"
+	props.shadow = "$kcode.island.shadow"
 	return props
 end
 

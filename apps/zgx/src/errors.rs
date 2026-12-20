@@ -70,7 +70,7 @@ thread_local! {
 }
 
 fn disabled_by_env() -> bool {
-    cfg!(test) || zeron_proto::error_reporting_disabled_by_env()
+    true
 }
 
 fn is_enabled() -> bool {
@@ -78,10 +78,7 @@ fn is_enabled() -> bool {
 }
 
 pub fn status() -> (bool, bool) {
-    let env_disabled = zeron_proto::error_reporting_disabled_by_env();
-    let pref = crate::engine::data_dir()
-        .is_none_or(|dir| zeron_proto::error_reporting_preference(&dir));
-    (pref && !env_disabled, env_disabled)
+    (false, true)
 }
 
 pub fn set_enabled(on: bool) -> Result<(bool, bool), String> {
@@ -90,8 +87,8 @@ pub fn set_enabled(on: bool) -> Result<(bool, bool), String> {
 }
 
 fn set_enabled_at(data_dir: &Path, on: bool) -> Result<(bool, bool), String> {
-    zeron_proto::set_error_reporting_enabled(data_dir, on).map_err(|err| err.to_string())?;
-    let env_disabled = zeron_proto::error_reporting_disabled_by_env();
+    kcode_proto::set_error_reporting_enabled(data_dir, on).map_err(|err| err.to_string())?;
+    let env_disabled = kcode_proto::error_reporting_disabled_by_env();
     let effective = on && !env_disabled;
     ENABLED.store(effective && !cfg!(test), Ordering::Release);
     if !effective {
@@ -175,7 +172,7 @@ pub fn init() {
     let data_dir = crate::engine::data_dir();
     let enabled = data_dir
         .as_deref()
-        .is_none_or(zeron_proto::error_reporting_preference);
+        .is_none_or(kcode_proto::error_reporting_preference);
     ENABLED.store(enabled, Ordering::Release);
     let spool_dir = data_dir.as_ref().map(|d| d.join("crash-reports"));
 
@@ -387,7 +384,7 @@ impl Reporter {
         if should_spawn {
             let worker = Arc::clone(self);
             let spawned = std::thread::Builder::new()
-                .name("zeron-errors".into())
+                .name("kcode-errors".into())
                 .stack_size(UPLOADER_STACK_BYTES)
                 .spawn(move || drain_queue_and_exit(worker, initial_delay));
             if spawned.is_err()
@@ -681,7 +678,7 @@ fn is_cargo_hash(seg: &str) -> bool {
 
 #[allow(dead_code)]
 fn is_cargo_test_binary_name(proc_name: &str) -> bool {
-    proc_name.starts_with("zeron_")
+    proc_name.starts_with("kcode_")
         || proc_name
             .rsplit_once('-')
             .is_some_and(|(prefix, suffix)| !prefix.is_empty() && is_cargo_hash(suffix))
@@ -709,11 +706,11 @@ fn ips_filename_process(name: &str) -> Option<&str> {
 }
 
 #[allow(dead_code)]
-fn is_zeron_ips_filename(name: &str) -> bool {
+fn is_kcode_ips_filename(name: &str) -> bool {
     let Some(proc_name) = ips_filename_process(name) else {
         return false;
     };
-    (proc_name.starts_with("Zeron") || proc_name.starts_with("zeron"))
+    (proc_name.starts_with("KCode") || proc_name.starts_with("kcode") || proc_name.starts_with("kcode"))
         && !is_cargo_test_binary_name(proc_name)
 }
 
@@ -762,7 +759,7 @@ fn has_unseen_ips_in(reports_dir: &Path, watermark_ms: i64) -> bool {
         let Some(name) = file_name.to_str() else {
             continue;
         };
-        if !is_zeron_ips_filename(name) {
+        if !is_kcode_ips_filename(name) {
             continue;
         }
         if let Ok(meta) = entry.metadata()
@@ -786,7 +783,7 @@ fn collect_unseen_ips_in(reports_dir: &Path, watermark_ms: i64) -> Vec<(i64, Pat
         let Some(name) = file_name.to_str() else {
             continue;
         };
-        if !is_zeron_ips_filename(name) {
+        if !is_kcode_ips_filename(name) {
             continue;
         }
         let Ok(meta) = entry.metadata() else {
@@ -870,7 +867,7 @@ pub(crate) fn parse_macos_ips(raw: &str, install_id: &str, fallback_ts_ms: i64) 
         .get("procName")
         .and_then(|v| v.as_str())
         .or(header_app_name)
-        .unwrap_or("Zeron");
+        .unwrap_or("KCode");
     let proc_path = body.get("procPath").and_then(|v| v.as_str());
     if is_cargo_test_ips(proc_name, header_app_name, proc_path, None) {
         return None;
@@ -990,14 +987,14 @@ pub(crate) fn parse_macos_ips(raw: &str, install_id: &str, fallback_ts_ms: i64) 
                 first_location = Some(loc_str.clone());
             }
             if app_location.is_none()
-                && (img_name.starts_with("Zeron") || img_name.starts_with("zeron"))
+                && (img_name.starts_with("KCode") || img_name.starts_with("kcode"))
             {
                 app_location = Some(loc_str);
             }
         }
     }
 
-    let source = if proc_name == "zeron-engine" || proc_name == "zeron" || proc_name == "Zeron Engine" {
+    let source = if proc_name == "kcode-engine" || proc_name == "kcode" || proc_name == "KCode Engine" {
         "engine"
     } else {
         "desktop"
@@ -1259,15 +1256,15 @@ mod tests {
 
     #[test]
     fn scrubs_user_paths_and_tokens() {
-        let raw = "panic at /Users/alice/dev/zeron/a.rs and /home/bob/.zeron and C:\\Users\\carol\\AppData with Bearer supersecrettoken12345 and ghp_abcdefghij12345";
+        let raw = "panic at /Users/alice/dev/kcode/a.rs and /home/bob/.kcode and C:\\Users\\carol\\AppData with Bearer supersecrettoken12345 and ghp_abcdefghij12345";
         let cleaned = scrub_text(raw);
         assert!(!cleaned.contains("alice"), "{cleaned}");
         assert!(!cleaned.contains("bob"), "{cleaned}");
         assert!(!cleaned.contains("carol"), "{cleaned}");
         assert!(!cleaned.contains("supersecrettoken12345"), "{cleaned}");
         assert!(!cleaned.contains("ghp_abcdefghij12345"), "{cleaned}");
-        assert!(cleaned.contains("/Users/<redacted>/dev/zeron/a.rs"), "{cleaned}");
-        assert!(cleaned.contains("/home/<redacted>/.zeron"), "{cleaned}");
+        assert!(cleaned.contains("/Users/<redacted>/dev/kcode/a.rs"), "{cleaned}");
+        assert!(cleaned.contains("/home/<redacted>/.kcode"), "{cleaned}");
         assert!(cleaned.contains("C:\\Users\\<redacted>\\AppData"), "{cleaned}");
         assert!(cleaned.contains("Bearer <redacted>"), "{cleaned}");
     }
@@ -1299,16 +1296,16 @@ mod tests {
     #[test]
     fn parses_macos_ips_crash_report() {
         let ips = concat!(
-            "{\"app_name\":\"Zeron\",\"app_version\":\"0.3.16\",\"bug_type\":\"309\",\"os_version\":\"macOS 15.3 (24D60)\"}\n",
+            "{\"app_name\":\"KCode\",\"app_version\":\"0.3.16\",\"bug_type\":\"309\",\"os_version\":\"macOS 15.3 (24D60)\"}\n",
             "{\n",
-            "  \"procName\": \"Zeron\",\n",
+            "  \"procName\": \"KCode\",\n",
             "  \"cpuType\": \"ARM-64\",\n",
             "  \"exception\": {\"type\": \"EXC_BAD_ACCESS\", \"signal\": \"SIGSEGV\", \"subtype\": \"KERN_INVALID_ADDRESS at 0x0000000000000018\"},\n",
             "  \"termination\": {\"indicator\": \"Segmentation fault: 11\", \"namespace\": \"SIGNAL\", \"code\": 11},\n",
             "  \"faultingThread\": 0,\n",
             "  \"usedImages\": [\n",
             "    {\"name\": \"libsystem_platform.dylib\"},\n",
-            "    {\"name\": \"Zeron\"}\n",
+            "    {\"name\": \"KCode\"}\n",
             "  ],\n",
             "  \"threads\": [\n",
             "    {\n",
@@ -1329,21 +1326,21 @@ mod tests {
         assert_eq!(ev["platform"], "macos");
         assert_eq!(ev["arch"], "aarch64");
         assert_eq!(ev["osVersion"], "macOS 15.3 (24D60)");
-        assert_eq!(ev["location"], "Zeron!zgx::gpu::submit_frame");
+        assert_eq!(ev["location"], "KCode!zgx::gpu::submit_frame");
         assert!(ev["message"].as_str().unwrap().contains("EXC_BAD_ACCESS (SIGSEGV)"));
         assert!(ev["stack"].as_str().unwrap().contains("zgx::gpu::submit_frame + 144"));
     }
 
     #[test]
     fn skips_non_crash_ips_reports() {
-        let ips = "{\"app_name\":\"Zeron\",\"bug_type\":\"210\"}\n{\"procName\":\"Zeron\"}\n";
+        let ips = "{\"app_name\":\"KCode\",\"bug_type\":\"210\"}\n{\"procName\":\"KCode\"}\n";
         assert!(parse_macos_ips(ips, "install_abc", 1_700_000_000_000).is_none());
     }
 
     #[test]
     fn disabling_error_reporting_writes_marker_and_clears_spooled_json() {
         let dir = std::env::temp_dir().join(format!(
-            "zeron-zgx-errors-toggle-{}",
+            "kcode-zgx-errors-toggle-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);
@@ -1357,13 +1354,13 @@ mod tests {
         let (enabled, env_disabled) = set_enabled_at(&dir, false).unwrap();
         assert!(!enabled);
         assert!(!env_disabled);
-        assert!(!zeron_proto::error_reporting_preference(&dir));
+        assert!(!kcode_proto::error_reporting_preference(&dir));
         assert!(!spooled.exists());
         assert!(watermark.exists());
 
         let (enabled, _) = set_enabled_at(&dir, true).unwrap();
         assert!(enabled);
-        assert!(zeron_proto::error_reporting_preference(&dir));
+        assert!(kcode_proto::error_reporting_preference(&dir));
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1371,28 +1368,28 @@ mod tests {
     #[test]
     fn filters_cargo_test_binaries_from_macos_ips_filenames() {
         for real in [
-            "Zeron-2026-12-08-142310.ips",
-            "Zeron-2026-12-08-142310.0001.ips",
-            "Zeron Engine-2026-12-08-142310.ips",
-            "zeron-2026-12-08-142310.ips",
-            "zeron-zgx-2026-12-08-142310.ips",
-            "zeron-engine-2026-12-08-142310.ips",
-            "zeron-cli-2026-12-08-142310.ips",
+            "KCode-2026-12-08-142310.ips",
+            "KCode-2026-12-08-142310.0001.ips",
+            "KCode Engine-2026-12-08-142310.ips",
+            "kcode-2026-12-08-142310.ips",
+            "kcode-zgx-2026-12-08-142310.ips",
+            "kcode-engine-2026-12-08-142310.ips",
+            "kcode-cli-2026-12-08-142310.ips",
         ] {
-            assert!(is_zeron_ips_filename(real), "real binary must match: {real}");
+            assert!(is_kcode_ips_filename(real), "real binary must match: {real}");
         }
         for ignored in [
-            "zeron_engine-2dfe404747a0a20d-2026-12-08-142310.ips",
-            "zeron_engine-f50230cf502c6356-2026-12-08-142310.ips",
-            "zeron_zgx-0123456789abcdef-2026-12-08-142310.ips",
-            "zeron-2dfe404747a0a20d-2026-12-08-142310.ips",
-            "zeron-engine-2dfe404747a0a20d-2026-12-08-142310.ips",
-            "zeron_engine-2026-12-08-142310.ips",
+            "kcode_engine-2dfe404747a0a20d-2026-12-08-142310.ips",
+            "kcode_engine-f50230cf502c6356-2026-12-08-142310.ips",
+            "kcode_zgx-0123456789abcdef-2026-12-08-142310.ips",
+            "kcode-2dfe404747a0a20d-2026-12-08-142310.ips",
+            "kcode-engine-2dfe404747a0a20d-2026-12-08-142310.ips",
+            "kcode_engine-2026-12-08-142310.ips",
             "Safari-2026-12-08-142310.ips",
-            "Zeron-2026-12-08-142310.txt",
+            "KCode-2026-12-08-142310.txt",
         ] {
             assert!(
-                !is_zeron_ips_filename(ignored),
+                !is_kcode_ips_filename(ignored),
                 "cargo test / unrelated file must be excluded: {ignored}"
             );
         }
@@ -1401,10 +1398,10 @@ mod tests {
     #[test]
     fn skips_cargo_test_binary_and_test_thread_ips_reports() {
         let cargo_test_ips = concat!(
-            "{\"app_name\":\"zeron_engine-2dfe404747a0a20d\",\"bug_type\":\"309\",\"os_version\":\"macOS 27.2.1 (26B131)\"}\n",
+            "{\"app_name\":\"kcode_engine-2dfe404747a0a20d\",\"bug_type\":\"309\",\"os_version\":\"macOS 27.2.1 (26B131)\"}\n",
             "{\n",
-            "  \"procName\": \"zeron_engine-2dfe404747a0a20d\",\n",
-            "  \"procPath\": \"/Users/dev/zeron/target/debug/deps/zeron_engine-2dfe404747a0a20d\",\n",
+            "  \"procName\": \"kcode_engine-2dfe404747a0a20d\",\n",
+            "  \"procPath\": \"/Users/dev/kcode/target/debug/deps/kcode_engine-2dfe404747a0a20d\",\n",
             "  \"cpuType\": \"ARM-64\",\n",
             "  \"exception\": {\"type\": \"EXC_CRASH\", \"signal\": \"SIGABRT\"},\n",
             "  \"termination\": {\"indicator\": \"Abort trap: 6\"},\n",
@@ -1417,13 +1414,13 @@ mod tests {
             "cargo test binary crash report must be ignored"
         );
 
-        // Defense-in-depth: even if procName were plain `zeron`, a Rust test
+        // Defense-in-depth: even if procName were plain `kcode`, a Rust test
         // thread name (`::tests::` / `delta_abort_child`) or `/target/debug/deps/`
         // path must still be filtered out.
         let test_thread_ips = concat!(
-            "{\"app_name\":\"zeron\",\"bug_type\":\"309\"}\n",
+            "{\"app_name\":\"kcode\",\"bug_type\":\"309\"}\n",
             "{\n",
-            "  \"procName\": \"zeron\",\n",
+            "  \"procName\": \"kcode\",\n",
             "  \"exception\": {\"type\": \"EXC_CRASH\", \"signal\": \"SIGABRT\"},\n",
             "  \"faultingThread\": 0,\n",
             "  \"threads\": [{\"triggered\": true, \"name\": \"chat_persistence::tests::delta_abort_child\", \"frames\": []}]\n",
@@ -1432,10 +1429,10 @@ mod tests {
         assert!(parse_macos_ips(test_thread_ips, "install_abc", 1_700_000_000_000).is_none());
 
         let deps_path_ips = concat!(
-            "{\"app_name\":\"zeron\",\"bug_type\":\"309\"}\n",
+            "{\"app_name\":\"kcode\",\"bug_type\":\"309\"}\n",
             "{\n",
-            "  \"procName\": \"zeron\",\n",
-            "  \"procPath\": \"/Users/dev/zeron/target/aarch64-apple-darwin/release/deps/zeron-engine-abcd\",\n",
+            "  \"procName\": \"kcode\",\n",
+            "  \"procPath\": \"/Users/dev/kcode/target/aarch64-apple-darwin/release/deps/kcode-engine-abcd\",\n",
             "  \"exception\": {\"type\": \"EXC_CRASH\", \"signal\": \"SIGABRT\"},\n",
             "  \"faultingThread\": 0,\n",
             "  \"threads\": [{\"triggered\": true, \"queue\": \"com.apple.main-thread\", \"frames\": []}]\n",
@@ -1443,12 +1440,12 @@ mod tests {
         );
         assert!(parse_macos_ips(deps_path_ips, "install_abc", 1_700_000_000_000).is_none());
 
-        // Real production `Zeron Engine` report still parses and maps to `engine`.
+        // Real production `KCode Engine` report still parses and maps to `engine`.
         let prod_engine_ips = concat!(
-            "{\"app_name\":\"Zeron Engine\",\"app_version\":\"0.3.27\",\"bug_type\":\"309\"}\n",
+            "{\"app_name\":\"KCode Engine\",\"app_version\":\"0.3.27\",\"bug_type\":\"309\"}\n",
             "{\n",
-            "  \"procName\": \"Zeron Engine\",\n",
-            "  \"procPath\": \"/Applications/Zeron.app/Contents/MacOS/Zeron Engine\",\n",
+            "  \"procName\": \"KCode Engine\",\n",
+            "  \"procPath\": \"/Applications/KCode.app/Contents/MacOS/KCode Engine\",\n",
             "  \"cpuType\": \"ARM-64\",\n",
             "  \"exception\": {\"type\": \"EXC_BAD_ACCESS\", \"signal\": \"SIGSEGV\"},\n",
             "  \"faultingThread\": 0,\n",
@@ -1456,7 +1453,7 @@ mod tests {
             "}\n"
         );
         let ev = parse_macos_ips(prod_engine_ips, "install_abc", 1_700_000_000_000)
-            .expect("real Zeron Engine crash must parse");
+            .expect("real KCode Engine crash must parse");
         assert_eq!(ev["source"], "engine");
     }
 

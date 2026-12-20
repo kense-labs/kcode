@@ -13,8 +13,8 @@ use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::handshake::server::{Request as WsRequest, Response as WsResponse};
 
-use zeron_engine::{EngineCore, HarnessId, HarnessRegistry};
-use zeron_rpc::{
+use kcode_engine::{EngineCore, HarnessId, HarnessRegistry};
+use kcode_rpc::{
     DeviceFrameHeader, LinkCache, LinkCacheConfig, RpcClient, StaticToken, decode_device_frame,
     encode_device_frame, methods,
 };
@@ -95,7 +95,7 @@ async fn device_rooms() -> String {
 struct Engine {
     core: EngineCore,
     client: RpcClient,
-    _host: zeron_rpc::HostRelay,
+    _host: kcode_rpc::HostRelay,
 }
 
 fn engine(dir: &Path, device: &str, rooms: &str) -> Engine {
@@ -108,23 +108,23 @@ fn engine(dir: &Path, device: &str, rooms: &str) -> Engine {
     links.probe_timeout = Duration::from_secs(5);
     let me = device.to_owned();
     links.caller_proof = Some(Arc::new(move |_: &str, _: &str, _: i64| {
-        Some(zeron_rpc::CallerProof { device: me.clone(), key: "test-key".into(), signature: "test-sig".into() })
+        Some(kcode_rpc::CallerProof { device: me.clone(), key: "test-key".into(), signature: "test-sig".into() })
     }));
     core.set_links(LinkCache::new(links));
-    let client = zeron_rpc::memory_client(core.rpc_service());
+    let client = kcode_rpc::memory_client(core.rpc_service());
     Engine { core, client, _host: host }
 }
 
 const SERVICE: &str = r#"
-local zeron = require("./zeron")("hello-devices")
+local kcode = require("./kcode")("hello-devices")
 
-zeron.serve("where", function(args, call)
-	local ran = zeron.run("echo", { zeron.device.id }):await()
-	return { device = zeron.device.id, from = call.from.id, echoed = ran.stdout }
+kcode.serve("where", function(args, call)
+	local ran = kcode.run("echo", { kcode.device.id }):await()
+	return { device = kcode.device.id, from = call.from.id, echoed = ran.stdout }
 end, { safe = true })
 
-zeron.serve("shout", function(args)
-	zeron.emit("shouted", { word = args.word, at = zeron.device.id })
+kcode.serve("shout", function(args)
+	kcode.emit("shouted", { word = args.word, at = kcode.device.id })
 	return true
 end)
 "#;
@@ -140,7 +140,7 @@ async fn install_asking(e: &Engine, dir: &Path, version: &str, more: &[&str]) {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("init.luau"), "return nil").unwrap();
     std::fs::write(folder.join("service.luau"), SERVICE).unwrap();
-    std::fs::write(folder.join("zeron.luau"), zeron_engine::plugins::scaffold::SDK).unwrap();
+    std::fs::write(folder.join("kcode.luau"), kcode_engine::plugins::scaffold::SDK).unwrap();
     std::fs::write(folder.join("icon.svg"), ICON).unwrap();
     let permissions: Vec<&str> = ["service", "commands"].into_iter().chain(more.iter().copied()).collect();
     let manifest = json!({
@@ -150,7 +150,7 @@ async fn install_asking(e: &Engine, dir: &Path, version: &str, more: &[&str]) {
         "commands": ["echo"],
         "icon": "icon.svg",
     });
-    std::fs::write(folder.join("zeron-plugin.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    std::fs::write(folder.join("kcode-plugin.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
     let review = review(e, "hello-devices").await;
     let signed = e
         .client
@@ -220,10 +220,10 @@ async fn a_window_on_one_device_calls_its_service_on_another() {
     let (dir_a, dir_b) = (dirs.path().join("a"), dirs.path().join("b"));
     std::fs::create_dir_all(&dir_a).unwrap();
     std::fs::create_dir_all(&dir_b).unwrap();
-    zeron_engine::plugins::signing::load_or_create_key(&dir_a).unwrap();
+    kcode_engine::plugins::signing::load_or_create_key(&dir_a).unwrap();
     std::fs::copy(
-        dir_a.join(zeron_engine::plugins::signing::KEY_FILE),
-        dir_b.join(zeron_engine::plugins::signing::KEY_FILE),
+        dir_a.join(kcode_engine::plugins::signing::KEY_FILE),
+        dir_b.join(kcode_engine::plugins::signing::KEY_FILE),
     )
     .unwrap();
     let a = engine(&dir_a, "device-a", &rooms);
@@ -264,7 +264,7 @@ async fn a_window_on_one_device_calls_its_service_on_another() {
     allow(&b).await;
     let refused = a
         .client
-        .call(methods::INSTALL_PLUGIN, json!({ "targetDeviceId": "device-b", "path": "/tmp/x.zeron-plugin" }))
+        .call(methods::INSTALL_PLUGIN, json!({ "targetDeviceId": "device-b", "path": "/tmp/x.kcode-plugin" }))
         .await;
     assert!(refused.is_err(), "{refused:?}");
     let answered = ask(&a, "device-b", "where", json!({})).await;
@@ -380,14 +380,14 @@ async fn export(e: &Engine, dir: &Path) -> std::path::PathBuf {
 }
 
 async fn as_agent(e: &Engine, method: &str, params: Value) -> Result<Value, String> {
-    use zeron_rpc::RpcService as _;
+    use kcode_rpc::RpcService as _;
     let rpc = e.core.rpc_service();
-    let reply = zeron_rpc::with_caller(zeron_rpc::Caller::Agent { chat: Some("chat-1".into()) }, async move {
+    let reply = kcode_rpc::with_caller(kcode_rpc::Caller::Agent { chat: Some("chat-1".into()) }, async move {
         rpc.handle(method, params).await
     })
     .await;
     match reply {
-        Ok(zeron_rpc::RpcReply::Value(value)) => Ok(value),
+        Ok(kcode_rpc::RpcReply::Value(value)) => Ok(value),
         Ok(_) => Ok(Value::Null),
         Err(error) => Err(error.to_string()),
     }

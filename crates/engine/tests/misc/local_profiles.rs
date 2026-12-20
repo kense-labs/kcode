@@ -3,7 +3,7 @@ use std::sync::{Arc, Barrier, Mutex};
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use zeron_engine::{
+use kcode_engine::{
     AuthState, Engine, EngineConfig, EngineCore, EngineProfile, HarnessId, WorkspaceScope,
     default_registry,
 };
@@ -316,65 +316,6 @@ async fn synced_accounts_isolate_uploads_and_assign_the_legacy_cache_once() {
         .expect_err("first account must not read the second account upload");
     assert!(error.to_string().contains("outside the upload cache"));
     shutdown(core).await;
-}
-
-#[tokio::test]
-async fn existing_session_opens_the_historical_cloud_layout_in_place() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let historical = EngineProfile::synced(dir.path(), "legacy-org", "legacy-user");
-    {
-        let core = assemble(historical.clone());
-        core.workspace
-            .create_space(
-                "legacy-space",
-                &core.device_id,
-                "/shared/legacy-project",
-                None,
-                false,
-            )
-            .expect("create historical space");
-        core.workspace
-            .create_chat("legacy-chat", Some("legacy-space"), None, None, None)
-            .expect("create historical chat");
-        shutdown(core).await;
-    }
-    std::fs::write(
-        dir.path().join("session.json"),
-        r#"{"refreshToken":"refresh-1","user":{"id":"legacy-user","email":"legacy@example.com"},"orgId":"legacy-org"}"#,
-    )
-    .expect("seed existing session");
-
-    let config = config(
-        dir.path(),
-        "http://127.0.0.1:1".into(),
-        Some("client_test"),
-        None,
-    );
-    let auth = Engine::build_auth(&config).await;
-    let scope = Engine::initial_workspace_scope(&auth);
-    let resolved = Engine::resolve_profile(&config, &auth, scope)
-        .expect("resolve existing session")
-        .expect("existing org is ready");
-
-    assert_eq!(scope, WorkspaceScope::Synced);
-    assert_eq!(resolved, historical);
-    assert_eq!(
-        resolved.store_root(),
-        dir.path().join("orgs/legacy-org/legacy-user")
-    );
-    assert!(!dir.path().join("profiles/synced").exists());
-    {
-        let core = assemble(resolved);
-        assert!(
-            core.workspace
-                .chat("legacy-chat")
-                .expect("read historical layout")
-                .is_some(),
-            "the existing cloud store must open without migration"
-        );
-        shutdown(core).await;
-    }
-    assert!(!dir.path().join("profiles/synced").exists());
 }
 
 struct RecordingEdge {

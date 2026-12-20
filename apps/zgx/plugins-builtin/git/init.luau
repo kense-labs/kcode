@@ -1,33 +1,33 @@
 --!strict
 
-local zeron = require("./zeron")("git")
+local kcode = require("./kcode")("git")
 local PanelHome = require("@ds/panel_home")
-local Repo = require("./repo")(zeron)
-local words = require("./words")(zeron)
-local View = require("./view")(zeron, Repo, words)
+local Repo = require("./repo")(kcode)
+local words = require("./words")(kcode)
+local View = require("./view")(kcode, Repo, words)
 
-zeron.tab(Repo.KINDS.changes, function(tab: any): Node
-	return View { tab = tab, view = "changes", panel = zeron.context("panel") }
+kcode.tab(Repo.KINDS.changes, function(tab: any): Node
+	return View { tab = tab, view = "changes", panel = kcode.context("panel") }
 end)
-zeron.tab(Repo.KINDS.history, function(tab: any): Node
-	return View { tab = tab, view = "history", panel = zeron.context("panel") }
+kcode.tab(Repo.KINDS.history, function(tab: any): Node
+	return View { tab = tab, view = "history", panel = kcode.context("panel") }
 end)
-zeron.tab(Repo.KINDS.commit, function(tab: any): Node
-	return View { tab = tab, view = "commit", panel = zeron.context("panel") }
+kcode.tab(Repo.KINDS.commit, function(tab: any): Node
+	return View { tab = tab, view = "commit", panel = kcode.context("panel") }
 end)
-zeron.tab("git", function(tab: any): Node
-	return View { tab = tab, view = if tab.data and tab.data.view == "history" then "history" else "changes", panel = zeron.context("panel") }
+kcode.tab("git", function(tab: any): Node
+	return View { tab = tab, view = if tab.data and tab.data.view == "history" then "history" else "changes", panel = kcode.context("panel") }
 end)
 
-zeron.place {
+kcode.place {
 	at = "hook:panel.empty",
 	after = function(): Node
-		local session = zeron.context("session")
-		local panel = zeron.context("panel")
+		local session = kcode.context("session")
+		local panel = kcode.context("panel")
 		if not session or not panel then
 			return ui.div {}
 		end
-		local key = zeron.live("panel_key")
+		local key = kcode.live("panel_key")
 		local now = key()
 		local seen = if type(now) == "table" then now.n else nil
 		ui.effect(function()
@@ -57,16 +57,16 @@ zeron.place {
 		return ui.column {
 			id = "git-empty-rows",
 			w_full = true,
-			gap = "$zeron.list.gap",
-			row("git-open-changes", "file-diff", zeron.t("empty_page.changes"), "changes", "C"),
-			row("git-open-history", "git-commit", zeron.t("empty_page.history"), "history", "H"),
+			gap = "$kcode.list.gap",
+			row("git-open-changes", "file-diff", kcode.t("empty_page.changes"), "changes", "C"),
+			row("git-open-history", "git-commit", kcode.t("empty_page.history"), "history", "H"),
 		}
 	end,
 }
 
-zeron.place {
-	at = "slot:zeron.panel.branch",
-	after = require("./branch_row")(zeron, Repo),
+kcode.place {
+	at = "slot:kcode.panel.branch",
+	after = require("./branch_row")(kcode, Repo),
 }
 
 do
@@ -82,14 +82,14 @@ do
 		return os.time() - made < 60
 	end
 	ui.effect(function()
-		local sessions = zeron.sessions()
+		local sessions = kcode.sessions()
 		for id, s in sessions do
 			local status = s.status or ""
 			local before = was[id]
 			was[id] = status
 			local started = status == "working" and before ~= "working" and (before ~= nil or new(s))
 			if started and type(s.cwd) == "string" and s.cwd ~= "" then
-				zeron.service(s.device):call("turn_start", { cwd = s.cwd, chat = id }, { timeout = 120 }):after(nil, function(err: any)
+				kcode.service(s.device):call("turn_start", { cwd = s.cwd, chat = id }, { timeout = 120 }):after(nil, function(err: any)
 					print(`git: turn_start for {id}: {err}`)
 				end)
 			end

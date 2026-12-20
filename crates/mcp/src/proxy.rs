@@ -42,13 +42,13 @@ struct Endpoint {
 }
 
 fn read_token_from_env() -> anyhow::Result<String> {
-    if let Ok(path) = std::env::var(zeron_proto::McpServer::TOKEN_FILE_ENV)
+    if let Ok(path) = std::env::var(kcode_proto::McpServer::TOKEN_FILE_ENV)
         && !path.trim().is_empty()
     {
         let raw = std::fs::read_to_string(path.trim()).map_err(|err| {
             anyhow::anyhow!(
                 "could not read {} ({path}): {err}",
-                zeron_proto::McpServer::TOKEN_FILE_ENV
+                kcode_proto::McpServer::TOKEN_FILE_ENV
             )
         })?;
         let token = raw.trim().to_owned();
@@ -56,14 +56,14 @@ fn read_token_from_env() -> anyhow::Result<String> {
             return Ok(token);
         }
     }
-    std::env::var(zeron_proto::McpServer::TOKEN_ENV)
-        .map_err(|_| anyhow::anyhow!("{} is not set", zeron_proto::McpServer::TOKEN_ENV))
+    std::env::var(kcode_proto::McpServer::TOKEN_ENV)
+        .map_err(|_| anyhow::anyhow!("{} is not set", kcode_proto::McpServer::TOKEN_ENV))
 }
 
 impl Endpoint {
     fn from_env() -> anyhow::Result<Self> {
-        let url = std::env::var(zeron_proto::McpServer::URL_ENV)
-            .map_err(|_| anyhow::anyhow!("{} is not set", zeron_proto::McpServer::URL_ENV))?;
+        let url = std::env::var(kcode_proto::McpServer::URL_ENV)
+            .map_err(|_| anyhow::anyhow!("{} is not set", kcode_proto::McpServer::URL_ENV))?;
         let token = read_token_from_env()?;
         Self::parse(&url, token)
     }
@@ -966,15 +966,15 @@ fn forward_request_with_deadline(
     if !answered {
         let why = if endpoint.should_listen_for_changes() {
             match result {
-                Ok(401) => "the legacy Zeron MCP server is no longer active for this run (it has been replaced by the `zeron` CLI) — use `zeron tool list`, `zeron tool call <name> --stdin`, and `zeron mcp call <server> <tool> --stdin` in your shell instead".to_owned(),
-                Ok(status) => format!("the Zeron engine answered HTTP {status}; if you are calling legacy Zeron MCP tools, use the `zeron` CLI in your shell instead (`zeron tool list`, `zeron tool call <name> --stdin`)"),
-                Err(err) => format!("the legacy Zeron MCP server is no longer active ({err}) — use the `zeron` CLI in your shell instead (`zeron tool list`, `zeron tool call <name> --stdin`, `zeron mcp call <server> <tool> --stdin`)"),
+                Ok(401) => "the legacy KCode MCP server is no longer active for this run (it has been replaced by the `kcode` CLI) — use `kcode tool list`, `kcode tool call <name> --stdin`, and `kcode mcp call <server> <tool> --stdin` in your shell instead".to_owned(),
+                Ok(status) => format!("the KCode engine answered HTTP {status}; if you are calling legacy KCode MCP tools, use the `kcode` CLI in your shell instead (`kcode tool list`, `kcode tool call <name> --stdin`)"),
+                Err(err) => format!("the legacy KCode MCP server is no longer active ({err}) — use the `kcode` CLI in your shell instead (`kcode tool list`, `kcode tool call <name> --stdin`, `kcode mcp call <server> <tool> --stdin`)"),
             }
         } else {
             match result {
-                Ok(401) => "the Zeron engine no longer knows this agent's run (it restarted?)".to_owned(),
-                Ok(status) => format!("the Zeron engine answered HTTP {status}"),
-                Err(err) => format!("the Zeron engine can't be reached: {err}"),
+                Ok(401) => "the KCode engine no longer knows this agent's run (it restarted?)".to_owned(),
+                Ok(status) => format!("the KCode engine answered HTTP {status}"),
+                Err(err) => format!("the KCode engine can't be reached: {err}"),
             }
         };
         write_line(out, &failure(id, why));
@@ -985,12 +985,12 @@ fn forward_request_with_deadline(
 fn listen_for_changes(endpoint: Endpoint, out: Out) {
     let body = json!({
         "jsonrpc": "2.0",
-        "id": "zeron-proxy-listen",
+        "id": "kcode-proxy-listen",
         "method": "subscriptions/listen",
         "params": {
             "_meta": {
                 "io.modelcontextprotocol/protocolVersion": LISTEN_VERSION,
-                "io.modelcontextprotocol/clientInfo": { "name": "zeron-mcp-proxy", "version": env!("CARGO_PKG_VERSION") },
+                "io.modelcontextprotocol/clientInfo": { "name": "kcode-mcp-proxy", "version": env!("CARGO_PKG_VERSION") },
                 "io.modelcontextprotocol/clientCapabilities": {},
             },
             "notifications": { "toolsListChanged": true },

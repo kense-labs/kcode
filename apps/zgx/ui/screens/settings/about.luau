@@ -1,4 +1,4 @@
--- Settings → About & updates: which Zeron this is, and its updates, as the shipping app has them (its About panel and "Check for Updates…", crates/ui app_menus.rs
+-- Settings → About & updates: which KCode this is, and its updates, as the shipping app has them (its About panel and "Check for Updates…", crates/ui app_menus.rs
 
 local ds = require("@ds")
 local host = require("@app/screens/settings/host")
@@ -8,32 +8,10 @@ local locale = require("@ds/locale")
 local M = {}
 
 M.ID = "about"
-M.TITLE = "About & updates"
-
-M.RELEASES = "https://github.com/zeronsh/comet/releases"
-M.WEBSITE = "https://zeron.sh"
+M.TITLE = "About"
 
 search.index(M.ID, ui.t("settings.about.title"), ui.t("settings.about.terms"), {
 	{ key = "version", title = ui.t("settings.about.version.label"), terms = ui.t("settings.about.version.terms") },
-	{
-		key = "updates",
-		title = ui.t("settings.about.updates.label"),
-		section = ui.t("settings.about.updates_section"),
-		terms = ui.t("settings.about.updates.terms"),
-	},
-	{
-		key = "release_notes",
-		title = ui.t("settings.about.release_notes.label"),
-		section = ui.t("settings.about.links_section"),
-		terms = ui.t("settings.about.release_notes.terms"),
-	},
-	{
-		key = "beta",
-		title = ui.t("settings.about.beta.label"),
-		section = ui.t("settings.about.updates_section"),
-		terms = ui.t("settings.about.beta.terms"),
-	},
-	{ key = "website", title = ui.t("settings.about.website.label"), section = ui.t("settings.about.links_section"), terms = ui.t("settings.about.website.terms") },
 	{ key = "copy_version", title = ui.t("settings.about.copy_version.label"), terms = ui.t("settings.about.copy_version.terms") },
 })
 
@@ -211,7 +189,7 @@ end
 
 function M.summary(a: About): string
 	local lines = {
-		`Zeron engine: {a.engine_version or "not connected"}`,
+		`KCode engine: {a.engine_version or "not connected"}`,
 	}
 	if a.engine_build then
 		table.insert(lines, `Engine build: {a.engine_build}`)
@@ -237,10 +215,6 @@ local function fact(text: () -> string): Node
 	}
 end
 
-local function now_update(): Update
-	return M.describe(M.now:get(), M.doing:get())
-end
-
 function M.view(): Node
 	return ds.Settings.Page {
 		title = ui.t("settings.about.title"),
@@ -248,7 +222,7 @@ function M.view(): Node
 		ds.Settings.Section {
 			ds.Settings.Group {
 				row("version", {
-					label = "Zeron",
+					label = "KCode",
 					description = function(): string
 						return M.build(M.now:get().engine_build) or ui.t("settings.about.version.description"):get()
 					end,
@@ -284,96 +258,6 @@ function M.view(): Node
 							ds.toast.show { title = ui.t("settings.about.version_info.copied"):get(), tone = "success" }
 						end,
 					},
-				}),
-			},
-		},
-		ds.Settings.Section {
-			title = ui.t("settings.about.updates_section"),
-			description = if M.now:peek().self_updating
-				then ui.t("settings.about.updates_self_description")
-				else ui.t("settings.about.updates_description"),
-			ds.Settings.Group {
-				ui.column {
-					w_full = true,
-					row("updates", {
-						label = function(): string
-							return now_update().title
-						end,
-						description = function(): string
-							return now_update().line
-						end,
-						control = ui.row {
-							items = "center",
-							ui.show(function(): boolean
-								return now_update().accent == true
-							end, ds.Button {
-								function(): string
-									return now_update().action or ""
-								end,
-								tone = "accent",
-								size = "sm",
-								on_click = M.update,
-							}),
-							ui.show(function(): boolean
-								local u = now_update()
-								return u.action ~= nil and not u.accent
-							end, ds.Button {
-								function(): string
-									return now_update().action or ""
-								end,
-								tone = "secondary",
-								size = "sm",
-								on_click = M.check,
-							}),
-						},
-					}),
-					ui.show(function(): boolean
-						return M.now:get().channels == true
-					end, ui.column {
-						w_full = true,
-						ds.Settings.Rule(),
-						row("beta", {
-						label = ui.t("settings.about.beta.label"),
-						description = function(): string
-							local a = M.now:get()
-							if a.channel_note then
-								return a.channel_note
-							end
-							if a.channel == "beta" then
-								return ui.t("settings.about.beta.on"):get()
-							end
-							return if a.beta_minimum
-								then ui.t("settings.about.beta.off", { version = a.beta_minimum }):get()
-								else ui.t("settings.about.beta.off_any"):get()
-						end,
-						control = ds.Switch { value = beta, label = ui.t("settings.about.beta.label"), on_change = M.set_beta },
-						}),
-					}),
-				},
-			},
-		},
-		ds.Settings.Section {
-			title = ui.t("settings.about.links_section"),
-			ds.Settings.Group {
-				row("release_notes", {
-					label = ui.t("settings.about.release_notes.label"),
-					description = ui.t("settings.about.release_notes.description"),
-					on_click = function()
-						local v = M.now:peek().latest or M.now:peek().engine_version
-						host.invoke("open_url", if v then `{M.RELEASES}/tag/v{v}` else M.RELEASES)
-					end,
-					href = function(): string
-						local v = M.now:peek().latest or M.now:peek().engine_version
-						return if v then `{M.RELEASES}/tag/v{v}` else M.RELEASES
-					end,
-				}),
-				row("website", {
-					label = ui.t("settings.about.website.label"),
-					description = "zeron.sh",
-					on_click = function()
-						host.invoke("open_url", M.WEBSITE)
-					end,
-					href = M.WEBSITE,
 				}),
 			},
 		},

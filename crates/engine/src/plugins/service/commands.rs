@@ -1,1 +1,1 @@
-pub use zeron_plugin_guard::commands::run_trusting;
+pub use kcode_plugin_guard::commands::run_trusting;

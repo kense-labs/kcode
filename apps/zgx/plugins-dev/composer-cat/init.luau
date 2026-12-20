@@ -1,4 +1,4 @@
-local zeron = require("./zeron")("composer-cat")
+local kcode = require("./kcode")("composer-cat")
 
 local GRID_W, GRID_H, PIXEL = 28, 24, 2
 local FOOT = 22 * PIXEL
@@ -102,4 +102,4 @@ local function Cat(): Node
 	}
 end
 
-zeron.place { at = "#composer-toolbar", before = Cat }
+kcode.place { at = "#composer-toolbar", before = Cat }

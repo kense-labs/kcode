@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=KCode
+GenericName=Coding Agent Controller
+Comment=Local controller for coding agents
+Exec=kcode %u
+TryExec=kcode
+Icon=kcode
+Terminal=false
+StartupNotify=true
+Categories=Development;Utility;
+Keywords=agent;claude;codex;ai;coding;
+StartupWMClass=kcode
+MimeType=x-scheme-handler/kcode;

@@ -1,6 +1,6 @@
 use loro::ToJson;
 use serde::{Deserialize, Serialize};
-use zeron_proto::ChatConfig;
+use kcode_proto::ChatConfig;
 
 use crate::schema::{DocError, SessionDoc};
 
@@ -663,14 +663,14 @@ mod tests {
     fn queued_config_round_trips_through_moves_and_edits() {
         let d = doc();
         let cfg = ChatConfig {
-            harness: zeron_proto::HarnessId::Antigravity,
+            harness: kcode_proto::HarnessId::Antigravity,
             model: Some("gemini-4-neon".into()),
-            reasoning: Some(zeron_proto::ReasoningLevel::High),
+            reasoning: Some(kcode_proto::ReasoningLevel::High),
             unrecognized_reasoning: None,
             unrecognized_sandbox: None,
             model_options: serde_json::Map::new(),
-            sandbox: zeron_proto::SandboxLevel::WorkspaceWrite,
-            access: zeron_proto::AccessMode::FullAccess,
+            sandbox: kcode_proto::SandboxLevel::WorkspaceWrite,
+            access: kcode_proto::AccessMode::FullAccess,
             plan: false,
         };
         let mut switched = item("q-switch", "try neon");

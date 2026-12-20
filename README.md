@@ -1,56 +1,37 @@
-# Zeron
+# KCode
 
-Control your coding agents (Claude Code, Codex, Cursor, OpenCode, Devin, Grok, Hermes, Pi, Oh My Pi, Antigravity, Muse Code, fx) locally by default, with optional multi-device sync.
+Control your coding agents (Claude Code, Codex, Cursor, OpenCode, Devin, Grok, Hermes, Pi, Oh My Pi, Antigravity, Muse Code, fx) from one app that runs entirely on your machine.
 
-*English | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [日本語](README.ja.md) | [Español](README.es.md)*
+*English | [简体中文](README.zh-CN.md)*
 
-![Zeron desktop app](docs/media/readme/app-screenshot.jpg)
+![KCode desktop app](docs/media/readme/app-screenshot.jpg)
+
+KCode is fully local: there is no account, no sign-in, no cloud sync and no telemetry. Chats, settings and credentials stay in `~/.kcode` (`%LOCALAPPDATA%\KCode` on Windows). The only network traffic is what your agents and the providers you configure make themselves.
 
 ## Desktop app
 
-Download the latest release for your platform from [GitHub Releases](https://github.com/zeronsh/zeron/releases/latest):
+Build the engine, then run the desktop app (built on [zgx](https://zgx.kcode.sh): native Rust with a hot-reloading Luau UI supporting plugins, templates, and themes):
 
-- **macOS** (Apple silicon, macOS 13+) — `zeron-<version>-macos-arm64.dmg`
-- **Windows** — `zeron-<version>-windows-x86_64-setup.exe`
-- **Linux** — `zeron-<version>-linux-<arch>.tar.gz`, then run its `install.sh`
+```bash
+cargo build -p kcode --bin kcode-engine
+cd apps/zgx && cargo run --release
+```
 
-No account or network connection is needed; sessions stay on your device. The desktop app is built on [zgx](https://zgx.zeron.sh) (native Rust with a hot-reloading Luau UI supporting plugins, templates, and themes) and updates itself.
+To produce installable packages (`KCode.app` / `.dmg`, the Windows installer, the Linux tarball), see [dist/README.md](dist/README.md).
 
 ## Headless (CLI)
 
-For servers and other machines without a display, such as a VPS that keeps agents running after you close your laptop. Linux only:
+For machines without a display:
 
 ```bash
-curl -fsSL https://zeron.sh/install.sh | sh
-zeron status
+cargo build --release -p kcode --bin kcode --bin kcode-engine
+target/release/kcode headless          # run the engine without a UI
+target/release/kcode status            # data folder and engine status
+target/release/kcode daemon start|stop|restart|status
 ```
-
-The installer starts the engine as a background service that survives reboots.
-
-```bash
-zeron status      # local/synced mode and engine status
-zeron update      # update to the latest release
-zeron daemon start|stop|restart|status
-```
-
-## Multi-device sync (optional)
-
-Sign in to start an agent on one device and follow or drive it from another:
-
-```bash
-zeron daemon stop
-zeron login        # or: zeron logout to return to local-only
-zeron daemon start
-```
-
-Devices signed in to the same account can read and write each other's workspace files, so only sign in devices you trust. Existing local sessions are never uploaded.
-
-## Sponsors
-
-Thank you to [The Context Company](https://www.thecontextcompany.com/) for sponsoring Zeron. You can help fund Zeron's development too by [becoming a sponsor on GitHub](https://github.com/sponsors/zeronsh).
 
 ---
 
-Developing or curious how it works? [Ask DeepWiki](https://deepwiki.com/zeronsh/zeron), read [ARCHITECTURE.md](ARCHITECTURE.md), or see [CONTRIBUTORS.md](CONTRIBUTORS.md) and [apps/zgx/README.md](apps/zgx/README.md).
+Curious how it works? Read [ARCHITECTURE.md](ARCHITECTURE.md) and [apps/zgx/README.md](apps/zgx/README.md).
 
 Licensed under the [MIT License](LICENSE).

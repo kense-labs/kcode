@@ -2,14 +2,10 @@ pub mod daemon;
 mod env;
 pub mod logging;
 pub mod paths;
-pub mod update_cli;
 
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 
-pub use env::{
-    DEFAULT_EDGE_URL, DEFAULT_IPC_PORT, DEFAULT_WORKOS_CLIENT_ID, edge_url_from_env, ipc_port_from,
-    ipc_port_from_env, workos_client_id_from_env,
-};
+pub use env::{DEFAULT_IPC_PORT, ipc_port_from, ipc_port_from_env};
 pub use logging::{
     ErrorLogRecord, RotatingLog, init_logging, long_running_setup, open_log_file,
     set_error_log_sink, should_capture_error_log,
@@ -17,18 +13,18 @@ pub use logging::{
 
 #[derive(Parser)]
 #[command(
-    name = "zeron",
+    name = "kcode",
     version,
-    about = "Multi-device controller for coding agents"
+    about = "Local controller for coding agents"
 )]
 struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
-    #[arg(value_name = "URL", help = "Open a Zeron conversation URL.")]
+    #[arg(value_name = "URL", help = "Open a KCode conversation URL.")]
     open_url: Option<String>,
     #[arg(
         long,
-        help = "Open with Zeron's own interface, whatever template is in use (as holding Alt, or ⌥ on a Mac, as Zeron opens does)."
+        help = "Open with KCode's own interface, whatever template is in use (as holding Alt, or ⌥ on a Mac, as KCode opens does)."
     )]
     safe_mode: bool,
     #[cfg(windows)]
@@ -38,69 +34,49 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    #[command(about = "Run the engine without a UI (local-only unless a saved session enables sync).")]
+    #[command(about = "Run the engine without a UI.")]
     Headless,
     #[command(
         hide = true,
-        about = "The desktop app's background engine (`zeron-engine` where it ships separately): started by the app, it keeps sessions running with the app closed."
+        about = "The desktop app's background engine (`kcode-engine` where it ships separately): started by the app, it keeps sessions running with the app closed."
     )]
     Engine,
-    #[command(about = "Sign in and enable sync on the next engine start.")]
-    Login,
-    #[command(about = "Remove the saved session and return to local-only on the next start.")]
-    Logout,
-    #[command(about = "Show workspace mode, optional auth, and engine status.")]
+    #[command(about = "Show the data folder and engine status.")]
     Status,
-    #[command(
-        about = "Live sync introspection from the running engine: per-room connection state, last pushed-frame/ack ages, rejoin/probe/resync counters."
-    )]
-    Sync,
-    #[command(
-        hide = true,
-        about = "Cloud sleep handshake: ask the running engine to start no new work. Exits 0 when quiesced, 75 when busy (a turn in flight, a message waiting) — the edge then keeps the machine awake."
-    )]
-    Quiesce,
     #[cfg(target_os = "linux")]
     #[command(about = "Trigger an Appshot in the running headed instance (desktop shortcut fallback).")]
     Appshot,
     #[command(
-        about = "Serve the Zeron MCP (Model Context Protocol) server on stdin/stdout, proxying to the running engine's IPC. Agents use it to create, read, and message chats. Logs go to stderr; stdout is the protocol.",
-        long_about = "Serve the Zeron MCP (Model Context Protocol) server on stdin/stdout, proxying to the running engine's IPC. Agents use it to create, read, and message chats. Logs go to stderr; stdout is the protocol.\n\nWith a subcommand, manage the other MCP servers Zeron gives agents (Linear, Notion, your own…) through the running Zeron, as Settings → MCP does."
+        about = "Serve the KCode MCP (Model Context Protocol) server on stdin/stdout, proxying to the running engine's IPC. Agents use it to create, read, and message chats. Logs go to stderr; stdout is the protocol.",
+        long_about = "Serve the KCode MCP (Model Context Protocol) server on stdin/stdout, proxying to the running engine's IPC. Agents use it to create, read, and message chats. Logs go to stderr; stdout is the protocol.\n\nWith a subcommand, manage the other MCP servers KCode gives agents (Linear, Notion, your own…) through the running KCode, as Settings → MCP does."
     )]
     Mcp {
         #[command(subcommand)]
         command: Option<McpCommand>,
     },
     #[command(
-        about = "Call Zeron's own agent tools statelessly (`list`, `schema`, `call`) from an agent shell using `ZERON_RUN_FILE` (or `ZERON_MCP_URL` + token)."
+        about = "Call KCode's own agent tools statelessly (`list`, `schema`, `call`) from an agent shell using `KCODE_RUN_FILE` (or `KCODE_MCP_URL` + token)."
     )]
     Tool {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Make, sign, check and list plugins (through the running Zeron).")]
+    #[command(about = "Make, sign, check and list plugins (through the running KCode).")]
     Plugin {
         #[command(subcommand)]
         command: PluginCommand,
     },
     #[command(
-        about = "List, make, use and delete templates: whole replacements of Zeron's interface (through the running Zeron). `zeron template use zeron` puts Zeron's own back."
+        about = "List, make, use and delete templates: whole replacements of KCode's interface (through the running KCode). `kcode template use kcode` puts KCode's own back."
     )]
     Template {
         #[command(subcommand)]
         command: TemplateCommand,
     },
-    #[command(about = "Manage `zeron headless` as a background service (launchd / systemd --user).")]
+    #[command(about = "Manage `kcode headless` as a background service (launchd / systemd --user).")]
     Daemon {
         #[command(subcommand)]
         command: DaemonCommand,
-    },
-    #[command(
-        about = "Check for a newer release and apply it (download → verify → swap → service restart). `--check` only reports (exits 1 when one is available)."
-    )]
-    Update {
-        #[arg(long)]
-        check: bool,
     },
     #[command(
         name = "update-watchdog",
@@ -121,7 +97,7 @@ enum Command {
 
 #[derive(Subcommand)]
 enum DaemonCommand {
-    #[command(about = "Install, enable, and start the service (captures ZERON_* env).")]
+    #[command(about = "Install, enable, and start the service (captures KCODE_* env).")]
     Install,
     #[command(about = "Stop and remove the service.")]
     Uninstall,
@@ -137,7 +113,7 @@ enum DaemonCommand {
 
 #[derive(Subcommand)]
 pub enum PluginCommand {
-    #[command(about = "Make a new plugin in Zeron's plugins folder, signed as you.")]
+    #[command(about = "Make a new plugin in KCode's plugins folder, signed as you.")]
     New {
         #[arg(help = "Its id: lowercase letters, digits and dashes.")]
         id: String,
@@ -154,19 +130,19 @@ pub enum PluginCommand {
     Sign { target: String },
     #[command(about = "Check a plugin folder's signature and who made it.")]
     Verify { path: String },
-    #[command(about = "List the plugins Zeron knows.")]
+    #[command(about = "List the plugins KCode knows.")]
     List,
     #[command(
-        about = "Save a plugin as one signed .zeron-plugin file to share (attach it to a GitHub release, or send it): anyone installs it from that file or its link. Your own plugin is signed again first."
+        about = "Save a plugin as one signed .kcode-plugin file to share (attach it to a GitHub release, or send it): anyone installs it from that file or its link. Your own plugin is signed again first."
     )]
     Export {
-        #[arg(help = "The plugin's id (`zeron plugin list` names them).")]
+        #[arg(help = "The plugin's id (`kcode plugin list` names them).")]
         id: String,
         #[arg(
             long,
             value_name = "PATH",
             value_parser = absolute_path,
-            help = "Where to save it: a folder, or a file ending .zeron-plugin (defaults to Zeron's plugin-exports folder)."
+            help = "Where to save it: a folder, or a file ending .kcode-plugin (defaults to KCode's plugin-exports folder)."
         )]
         to: Option<std::path::PathBuf>,
     },
@@ -181,19 +157,19 @@ fn absolute_path(text: &str) -> Result<std::path::PathBuf, String> {
 
 #[derive(Subcommand)]
 pub enum TemplateCommand {
-    #[command(about = "List the templates on this device, Zeron's own first.")]
+    #[command(about = "List the templates on this device, KCode's own first.")]
     List,
     #[command(
-        about = "Run Zeron's window with a template. `zeron template use zeron` puts Zeron's own back, even with Zeron closed."
+        about = "Run KCode's window with a template. `kcode template use kcode` puts KCode's own back, even with KCode closed."
     )]
     Use { id: String },
-    #[command(about = "Make a new template: a full copy of Zeron's interface to rewrite.")]
+    #[command(about = "Make a new template: a full copy of KCode's interface to rewrite.")]
     Create {
         #[arg(help = "Its id: lowercase letters, digits and dashes.")]
         id: String,
         #[arg(long, help = "Its name (defaults to the id).")]
         name: Option<String>,
-        #[arg(long, help = "A template to start from (defaults to Zeron's own).")]
+        #[arg(long, help = "A template to start from (defaults to KCode's own).")]
         from: Option<String>,
     },
     #[command(about = "Show a template's errors, out-of-date files and what it inherits.")]
@@ -208,11 +184,11 @@ pub enum McpCommand {
         about = "List the servers, by service: each account, the name agents see it by, whether it's signed in and where it's kept. Then the ones there are to add."
     )]
     List {
-        #[arg(long, help = "Print the running Zeron's whole list (servers and the ones to add) as JSON.")]
+        #[arg(long, help = "Print the running KCode's whole list (servers and the ones to add) as JSON.")]
         json: bool,
     },
     #[command(
-        about = "Add a server: one of Zeron's by its id (`zeron mcp list` names them), a remote one by its address (`--url`), or one this device runs (`--command`). One that signs in in the browser starts its sign-in."
+        about = "Add a server: one of KCode's by its id (`kcode mcp list` names them), a remote one by its address (`--url`), or one this device runs (`--command`). One that signs in in the browser starts its sign-in."
     )]
     Add(McpAdd),
     #[command(about = "Sign in to a server in the browser (Ctrl-C cancels).")]
@@ -262,7 +238,7 @@ pub enum McpCommand {
 #[derive(clap::Args, Debug, PartialEq, Eq)]
 #[command(group(clap::ArgGroup::new("server").required(true).args(["preset", "url", "command"])))]
 pub struct McpAdd {
-    #[arg(value_name = "ID", help = "One of Zeron's servers, by id (`linear`, `notion`, …).")]
+    #[arg(value_name = "ID", help = "One of KCode's servers, by id (`linear`, `notion`, …).")]
     pub preset: Option<String>,
     #[arg(
         long,
@@ -386,11 +362,7 @@ fn non_empty(text: &str) -> Result<String, String> {
 pub enum EngineCommand {
     Headless,
     Engine,
-    Login,
-    Logout,
     Status,
-    Sync,
-    Quiesce,
     Mcp,
     McpServers(McpCommand),
     McpPool(Vec<String>),
@@ -431,25 +403,25 @@ pub fn run(version: &'static str, engines: Engines) -> Launch {
     if engines == Engines::Helper && cli.command.as_ref().is_some_and(Command::runs_engine) {
         #[cfg(windows)]
         if matches!(&cli.command, Some(Command::Headless) | Some(Command::Engine)) {
-            zeron_update::windows::cleanup_previous_image();
+            kcode_update::windows::cleanup_previous_image();
         }
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(error) => return Launch::Done(Err(error.into())),
         };
-        let error = zeron_launch::exec_helper(&exe, std::env::args_os().skip(1));
+        let error = kcode_launch::exec_helper(&exe, std::env::args_os().skip(1));
         return Launch::Done(Err(anyhow::anyhow!("couldn't start the engine: {error}")));
     }
     #[cfg(windows)]
     if let Some(pid) = cli.wait_for_exit {
-        if let Err(error) = zeron_update::windows::wait_for_exit(pid) {
+        if let Err(error) = kcode_update::windows::wait_for_exit(pid) {
             return Launch::Done(Err(error));
         }
     } else if matches!(
         &cli.command,
         None | Some(Command::Headless) | Some(Command::Engine)
     ) {
-        zeron_update::windows::cleanup_previous_image();
+        kcode_update::windows::cleanup_previous_image();
     }
     let long_running = matches!(&cli.command, None | Some(Command::Headless));
     let mode = if cli.command.is_some() {
@@ -484,11 +456,7 @@ pub fn run(version: &'static str, engines: Engines) -> Launch {
     match cli.command {
         Some(Command::Headless) => engine(EngineCommand::Headless),
         Some(Command::Engine) => engine(EngineCommand::Engine),
-        Some(Command::Login) => engine(EngineCommand::Login),
-        Some(Command::Logout) => engine(EngineCommand::Logout),
         Some(Command::Status) => engine(EngineCommand::Status),
-        Some(Command::Sync) => engine(EngineCommand::Sync),
-        Some(Command::Quiesce) => engine(EngineCommand::Quiesce),
         Some(Command::Mcp { command: None }) => engine(EngineCommand::Mcp),
         Some(Command::Mcp { command: Some(McpCommand::Servers { args }) }) => {
             let mut full = vec!["servers".to_owned()];
@@ -517,12 +485,7 @@ pub fn run(version: &'static str, engines: Engines) -> Launch {
         Some(Command::Template { command }) => engine(EngineCommand::Template(command)),
         #[cfg(target_os = "linux")]
         Some(Command::Appshot) => Launch::Appshot,
-        Some(Command::Update { check }) => Launch::Done(
-            tokio::runtime::Runtime::new()
-                .map_err(anyhow::Error::from)
-                .and_then(|runtime| runtime.block_on(update_cli::update(&edge_url_from_env(), check))),
-        ),
-        Some(Command::UpdateWatchdog) => Launch::Done(zeron_update::transaction::run_watchdog()),
+        Some(Command::UpdateWatchdog) => Launch::Done(kcode_update::transaction::run_watchdog()),
         Some(Command::Daemon { command }) => Launch::Done(match command {
             DaemonCommand::Install => daemon::install(&paths::data_dir()),
             DaemonCommand::Uninstall => daemon::uninstall(),
@@ -543,11 +506,7 @@ impl Command {
         match self {
             Self::Headless
             | Self::Engine
-            | Self::Login
-            | Self::Logout
             | Self::Status
-            | Self::Sync
-            | Self::Quiesce
             | Self::Mcp { .. }
             | Self::Tool { .. }
             | Self::Plugin { .. }
@@ -555,7 +514,7 @@ impl Command {
             | Self::DiscoverModels { .. } => true,
             #[cfg(target_os = "linux")]
             Self::Appshot => false,
-            Self::Update { .. } | Self::UpdateWatchdog | Self::Daemon { .. } => false,
+            Self::UpdateWatchdog | Self::Daemon { .. } => false,
         }
     }
 }
@@ -599,12 +558,12 @@ pub fn subcommand_paths(version: &'static str) -> Vec<Vec<String>> {
 }
 
 pub fn help_for(version: &'static str, path: &[String]) -> String {
-    let argv = std::iter::once("zeron".to_owned())
+    let argv = std::iter::once("kcode".to_owned())
         .chain(path.iter().cloned())
         .chain(std::iter::once("--help".to_owned()));
     match command(version).try_get_matches_from(argv) {
         Err(help) if help.kind() == clap::error::ErrorKind::DisplayHelp => help.render().to_string(),
-        other => panic!("zeron {} --help didn't print help: {other:?}", path.join(" ")),
+        other => panic!("kcode {} --help didn't print help: {other:?}", path.join(" ")),
     }
 }
 
@@ -623,11 +582,7 @@ mod tests {
         for expected in [
             &["headless"][..],
             &["engine"],
-            &["login"],
-            &["logout"],
             &["status"],
-            &["sync"],
-            &["quiesce"],
             &["mcp"],
             &["mcp", "list"],
             &["mcp", "add"],
@@ -637,7 +592,6 @@ mod tests {
             &["plugin", "export"],
             &["template", "use"],
             &["daemon", "install"],
-            &["update"],
         ] {
             assert!(
                 paths.iter().any(|path| path == expected),
@@ -649,7 +603,7 @@ mod tests {
     #[test]
     fn engine_commands_are_the_ones_that_run_the_engine() {
         let parse = |args: &[&str]| {
-            let argv = std::iter::once("zeron").chain(args.iter().copied());
+            let argv = std::iter::once("kcode").chain(args.iter().copied());
             Cli::from_arg_matches(&command("0.0.0").try_get_matches_from(argv).unwrap())
                 .unwrap()
                 .command
@@ -657,11 +611,7 @@ mod tests {
         for args in [
             &["headless"][..],
             &["engine"],
-            &["login"],
-            &["logout"],
             &["status"],
-            &["sync"],
-            &["quiesce"],
             &["mcp"],
             &["plugin", "list"],
             &["plugin", "export", "focus"],
@@ -669,7 +619,7 @@ mod tests {
         ] {
             assert!(parse(args).unwrap().runs_engine(), "{args:?}");
         }
-        for args in [&["update", "--check"][..], &["daemon", "status"]] {
+        for args in [&["daemon", "status"][..]] {
             assert!(!parse(args).unwrap().runs_engine(), "{args:?}");
         }
         assert!(parse(&[]).is_none());
@@ -678,7 +628,7 @@ mod tests {
     #[test]
     fn plugin_export_takes_a_full_path() {
         let export = |args: &[&str]| {
-            let argv = ["zeron", "plugin", "export"].into_iter().chain(args.iter().copied());
+            let argv = ["kcode", "plugin", "export"].into_iter().chain(args.iter().copied());
             match Cli::from_arg_matches(&command("0.0.0").try_get_matches_from(argv).unwrap())
                 .unwrap()
                 .command
@@ -690,22 +640,22 @@ mod tests {
         assert_eq!(export(&["focus"]), ("focus".to_owned(), None));
         let cwd = std::env::current_dir().unwrap();
         assert_eq!(
-            export(&["focus", "--to", "dist/focus.zeron-plugin"]).1,
-            Some(cwd.join("dist/focus.zeron-plugin"))
+            export(&["focus", "--to", "dist/focus.kcode-plugin"]).1,
+            Some(cwd.join("dist/focus.kcode-plugin"))
         );
         assert_eq!(export(&["focus", "--to", "."]).1.unwrap(), cwd);
         let full = if cfg!(windows) { r"C:\out" } else { "/tmp/out" };
         assert_eq!(export(&["focus", "--to", full]).1, Some(std::path::PathBuf::from(full)));
         assert!(
             command("0.0.0")
-                .try_get_matches_from(["zeron", "plugin", "export", "focus", "--to", ""])
+                .try_get_matches_from(["kcode", "plugin", "export", "focus", "--to", ""])
                 .is_err()
         );
-        assert!(command("0.0.0").try_get_matches_from(["zeron", "plugin", "export"]).is_err());
+        assert!(command("0.0.0").try_get_matches_from(["kcode", "plugin", "export"]).is_err());
     }
 
     fn mcp(args: &[&str]) -> Result<Option<McpCommand>, clap::Error> {
-        let argv = ["zeron", "mcp"].into_iter().chain(args.iter().copied());
+        let argv = ["kcode", "mcp"].into_iter().chain(args.iter().copied());
         match Cli::from_arg_matches(&command("0.0.0").try_get_matches_from(argv)?)?.command {
             Some(Command::Mcp { command }) => Ok(command),
             _ => panic!("not mcp"),
@@ -736,7 +686,7 @@ mod tests {
         );
         assert!(mcp(&["remove"]).is_err());
         let parse = |args: &[&str]| {
-            let argv = ["zeron", "mcp"].into_iter().chain(args.iter().copied());
+            let argv = ["kcode", "mcp"].into_iter().chain(args.iter().copied());
             Cli::from_arg_matches(&command("0.0.0").try_get_matches_from(argv).unwrap()).unwrap().command.unwrap()
         };
         assert!(parse(&[]).runs_engine());
@@ -788,7 +738,7 @@ mod tests {
             &["linear", "--", "-y"],
             &["--url", "https://x.dev", "--name", "X", "--client-secret-env", "S"],
         ] {
-            assert!(add(bad).is_err(), "zeron mcp add {bad:?} parsed");
+            assert!(add(bad).is_err(), "kcode mcp add {bad:?} parsed");
         }
     }
 
@@ -809,6 +759,6 @@ mod tests {
     #[test]
     fn the_version_is_the_build_s() {
         let version = command("0.2.136-beta.1").render_version();
-        assert_eq!(version.trim(), "zeron 0.2.136-beta.1");
+        assert_eq!(version.trim(), "kcode 0.2.136-beta.1");
     }
 }

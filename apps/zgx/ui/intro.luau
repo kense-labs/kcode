@@ -17,6 +17,20 @@ type Agent = {
 }
 local AGENTS: { Agent } = {
 	{
+		mark = "kcode-mark",
+		x = 0,
+		y = 0.22,
+		s = 92,
+		rot = 0,
+		fx = 0,
+		fy = -120,
+		d = 0.2,
+		dur = 9,
+		dx = 0,
+		dy = -8,
+		wob = 1,
+	},
+	{
 		mark = "claude-mark",
 		x = -0.33,
 		y = 0.2,
@@ -244,7 +258,7 @@ local function agent(i: number, a: Agent): Node
 			gradient = { angle = 135, stops = { "#ffffff", "#f6f6f8" } },
 			border = 1,
 			border_color = "#ffffffcc",
-			shadow = { y = 20, blur = 48, color = "#1a0f3a73" },
+			shadow = { y = 20, blur = 48, color = "#0b1a6b73" },
 			inset_shadow = { y = -2, color = "#0000000d" },
 			ui.svg {
 				src = `assets/icons/{a.mark}.svg`,
@@ -291,27 +305,6 @@ local function timelapse(w: number)
 	play("#world", { x = { w * 0.03, -w * 0.03 }, duration = 11000, ease = "outSine" })
 	play("#bluehour", { opacity = { 0, 1 }, delay = 1700, duration = 1700, ease = "inOutSine" })
 	play("#sunrise", { opacity = { 0, 1 }, delay = 3500, duration = 2000, ease = "inOutSine" })
-	play("#clouds-left", {
-		x = { -w * 0.16, 0 },
-		opacity = { 0, 1 },
-		delay = 2400,
-		duration = 4200,
-		ease = "outCubic",
-	})
-	play("#clouds-right", {
-		x = { w * 0.16, 0 },
-		opacity = { 0, 1 },
-		delay = 2400,
-		duration = 4200,
-		ease = "outCubic",
-	})
-	play("#clouds-mid", {
-		x = { w * 0.05, -w * 0.02 },
-		opacity = { 0, 1 },
-		delay = 3000,
-		duration = 8000,
-		ease = "outSine",
-	})
 	local function drift(id: string, from: number, to: number, at: number, period: number)
 		play(id, {
 			x = { from, to },
@@ -323,9 +316,6 @@ local function timelapse(w: number)
 		})
 	end
 	drift("#world", -w * 0.03, -w * 0.008, 11000, 15000)
-	drift("#clouds-mid", -w * 0.02, w * 0.006, 11000, 12500)
-	drift("#clouds-left", 0, w * 0.016, 6600, 9000)
-	drift("#clouds-right", 0, -w * 0.013, 6600, 11000)
 end
 
 local function rise(_w: number, _h: number)
@@ -504,9 +494,9 @@ end
 
 local function shadowed(props: { [any]: any }): Node
 	local shadow = table.clone(props)
-	shadow.color = "#2a1250"
-	shadow.blur = 10
-	shadow.opacity = 0.7
+	shadow.color = "#02030c"
+	shadow.blur = 16
+	shadow.opacity = 0.8
 	shadow.absolute = true
 	shadow.left = 0
 	shadow.top = 2
@@ -520,7 +510,7 @@ local function word(text: Label, italic: boolean?): Node
 		italic = italic,
 		text_size = 80,
 		letter_spacing = -1,
-		color = "#ffffff",
+		color = if italic then "#9aa6ff" else "#f4f6ff",
 	}
 end
 
@@ -536,7 +526,7 @@ local sheet = ui.column {
 	w = onboarding_w:peek() :: number,
 	h = onboarding_h:peek() :: number,
 	opacity = 0,
-	bg = "$zeron.window",
+	bg = "$kcode.window",
 	rounded = function()
 		local r = onboarding_radius:get() :: number
 		return if r > 0 then r else 16
@@ -606,13 +596,10 @@ return ui.overlay {
 			layer(
 				"world",
 				nil,
-				cover("assets/art/plate-1-night.jpg"),
-				cover("assets/art/plate-2-bluehour.jpg", "bluehour", 0),
-				cover("assets/art/plate-3-sunrise.jpg", "sunrise", 0)
+				cover("assets/art/kense-plate-1.jpg"),
+				cover("assets/art/kense-plate-2.jpg", "bluehour", 0),
+				cover("assets/art/kense-plate-3.jpg", "sunrise", 0)
 			),
-			layer("clouds-mid", 0, cover("assets/art/clouds-mid.png")),
-			layer("clouds-left", 0, cover("assets/art/clouds-left.png")),
-			layer("clouds-right", 0, cover("assets/art/clouds-right.png")),
 		},
 		ui.show(
 			function()
@@ -663,7 +650,7 @@ return ui.overlay {
 			layer_params = decode.collapse_params,
 			ui.div { w = 2, h = 2, bg = "#00000001" },
 		},
-		ui.div { absolute = true, w = 2, h = 2, bg = "#00000001", backdrop_blur = "$zeron.scene.pill.blur" },
+		ui.div { absolute = true, w = 2, h = 2, bg = "#00000001", backdrop_blur = "$kcode.scene.pill.blur" },
 		ui.div { absolute = true, w = 2, h = 2, blur = 2, opacity = 0.01, ui.div { w = 2, h = 2, bg = "#000000" } },
 		ui.div { absolute = true, w = 2, h = 2, bg = "#00000001", shadow = { y = 2, blur = 4, color = "#00000002" } },
 	}),

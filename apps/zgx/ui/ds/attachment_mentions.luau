@@ -1,7 +1,7 @@
 local M = {}
 
-M.IMAGE = "zeron-image:"
-M.FILE = "zeron-attachment:"
+M.IMAGE = "kcode-image:"
+M.FILE = "kcode-attachment:"
 
 export type Mention = {
 	from: number,

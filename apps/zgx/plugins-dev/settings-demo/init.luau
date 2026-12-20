@@ -1,29 +1,29 @@
-local zeron = require("./zeron")("settings-demo")
+local kcode = require("./kcode")("settings-demo")
 
-local show = zeron.setting("show")
-local words = zeron.setting("words")
-local tone = zeron.setting("tone")
+local show = kcode.setting("show")
+local words = kcode.setting("words")
+local tone = kcode.setting("tone")
 
-zeron.on_setting(function(id: string, value: any, _was: any)
-	zeron.toast(`Greeter: {id} is now {tostring(value)}`)
+kcode.on_setting(function(id: string, value: any, _was: any)
+	kcode.toast(`Greeter: {id} is now {tostring(value)}`)
 end)
 
 local function check_words()
 	local said = words:peek() or ""
 	if string.match(said, "^%s*$") then
-		zeron.set_status("words", { badge = "Empty", tone = "warning", text = "Say something, or it greets with nothing." })
+		kcode.set_status("words", { badge = "Empty", tone = "warning", text = "Say something, or it greets with nothing." })
 	else
-		zeron.set_status("words", nil)
+		kcode.set_status("words", nil)
 	end
 end
 check_words()
-zeron.on_setting(function(id: string)
+kcode.on_setting(function(id: string)
 	if id == "words" then
 		check_words()
 	end
 end)
 
-zeron.place {
+kcode.place {
 	at = "#titlebar-actions",
 	after = function(): Node
 		return ui.text {

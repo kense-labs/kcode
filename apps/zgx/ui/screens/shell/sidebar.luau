@@ -592,7 +592,6 @@ local function user(): User
 	return { name = locale.s("shell.sidebar.local") }
 end
 
-local star: () -> Node
 local CONNECTION: { [string]: string } = {
 	unsaved = "shell.sidebar.connection.unsaved",
 	offline = "shell.sidebar.connection.offline",
@@ -613,7 +612,7 @@ local function connection_line(): Node
 			shrink = 0,
 			px = "$space.2",
 			pb = "$space.2",
-			gap = "$zeron.space.tight",
+			gap = "$kcode.space.tight",
 			items = "center",
 			ui.row {
 				shrink = 0,
@@ -642,76 +641,17 @@ local function connection_line(): Node
 end
 
 local function foot_notes(): Node
-	local notice_h = ui.use_state(0)
 	return ui.column {
 		w_full = true,
 		shrink = 0,
 		connection_line(),
 		ui.div {
 			w_full = true,
-			on_resize = function(size)
-				if math.abs(notice_h:peek() - size.h) >= 0.5 then
-					notice_h:set(size.h)
-				end
-			end,
 			boundary.screen(boundary.named("shell.boundary.screen.update_notice"), "@app/screens/engine/update", function(update): Node
 				return update.Notice()
 			end, { pass = true }),
 		},
-		ui.div {
-			w_full = true,
-			mt = function(): any
-				return if notice_h:get() > 0 then "$zeron.list.gap" else 0
-			end,
-			star(),
-		},
 	}
-end
-
-local REPO = "https://github.com/zeronsh/comet"
-local starred = ui.persist("shell_star_banner_dismissed", false)
-function star(): Node
-	local function away()
-		starred:set(true)
-	end
-	return ui.show(
-		function(): boolean
-			return not starred:get()
-		end,
-		ui.row {
-			id = "star-banner",
-			role = "link",
-			label = ui.t("shell.sidebar.star"),
-			w_full = true,
-			h = ui.raw(30, "a sidebar row's height (ds/sidebar's SLOT)"),
-			shrink = 0,
-			pl = "$space.2",
-			pr = "$space.1",
-			gap = "$zeron.space.tight",
-			items = "center",
-			rounded = "$radius.lg",
-			bg = "$zeron.tone.accent.wash",
-			hover = { bg = "$zeron.tone.accent.edge" },
-			color = "$zeron.tone.accent.ink",
-			cursor = "pointer",
-			on_click = function()
-				ui.invoke("open_url", REPO)
-				away()
-			end,
-			context_menu = require("@ds/links").outside_menu(function(): string
-				return REPO
-			end, function()
-				ui.invoke("open_url", REPO)
-				away()
-			end),
-			ui.div { shrink = 0, y = 0.5, ds.Icon { name = "star-bold", size = 12 } },
-			ui.text { ui.t("shell.sidebar.star"), grow = 1, min_w = 0, text_size = "$font.size.xs", weight = "$font.weight.medium" },
-			ui.div {
-				theme = { zeron = { icon_button = { radius = control.nest("$radius.lg", "$space.1") } } },
-				ds.IconButton { icon = "close", label = ui.t("common.dismiss"), tooltip = locale.s("common.dismiss"), size = "sm", tone = "quiet", on_click = away },
-			},
-		}
-	)
 end
 
 local renaming = ui.state("shell_renaming", nil :: string?)
@@ -789,11 +729,10 @@ local M = {}
 M.user = user
 M.account = {
 	on_user = function()
-		route.settings("profile")
+		route.settings("general")
 	end,
 	user_open = function(): boolean
-		local c = route.current:get()
-		return c.name == "settings" and c.page == "profile"
+		return false
 	end,
 	on_settings = function()
 		local c = route.current:peek()
@@ -938,11 +877,11 @@ local function copies_menu(c: sessions.Chat): { any }
 		},
 	}
 	table.insert(copies, {
-		label = locale.s("shell.sidebar.menu.zeron_link"),
+		label = locale.s("shell.sidebar.menu.kcode_link"),
 		icon = "arrow-up-right",
 		on_select = function()
 			sessions.link(c.id):after(function(link: any)
-				copy(if type(link) == "string" then link else nil, locale.s("shell.sidebar.menu.zeron_link"))
+				copy(if type(link) == "string" then link else nil, locale.s("shell.sidebar.menu.kcode_link"))
 			end, function()
 				ds.toast.show { title = locale.s("shell.sidebar.menu.link_not_ready"), tone = "danger" }
 			end)
@@ -1533,7 +1472,7 @@ M.Sidebar = ui.component(function(props: Props): Node
 		end,
 		notice = if props.island
 			then nil
-			else ui.column { w_full = true, gap = "$zeron.list.gap", project_filter(), filter_notice() },
+			else ui.column { w_full = true, gap = "$kcode.list.gap", project_filter(), filter_notice() },
 		tip = if props.island then nil else foot_notes(),
 		offset = if props.island then nil else shared.offset,
 		folded = if props.island then nil else shared.folded,

@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use zeron_doc::{MessagePart, MessageRole, MessageStatus, SessionDoc, SessionMessageEntry};
-use zeron_engine::{EngineCore, HarnessRegistry};
-use zeron_proto::HarnessId;
+use kcode_doc::{MessagePart, MessageRole, MessageStatus, SessionDoc, SessionMessageEntry};
+use kcode_engine::{EngineCore, HarnessRegistry};
+use kcode_proto::HarnessId;
 
 const CHAT: &str = "chat-salvage";
 
@@ -40,10 +40,10 @@ async fn blank_journaled_chat_recovers_entries_from_fat_rollback() {
 
     {
         let core = assemble(&dir);
-        let client = zeron_rpc::memory_client(core.rpc_service());
+        let client = kcode_rpc::memory_client(core.rpc_service());
         client
             .call(
-                zeron_rpc::methods::MUTATE,
+                kcode_rpc::methods::MUTATE,
                 serde_json::json!({
                     "op": "createChat",
                     "chatId": CHAT,
@@ -80,7 +80,7 @@ async fn blank_journaled_chat_recovers_entries_from_fat_rollback() {
     .unwrap();
     let fat_bytes = fat.export_snapshot().unwrap();
     {
-        let store = zeron_sync::DocsStore::open(&org_dir).unwrap();
+        let store = kcode_sync::DocsStore::open(&org_dir).unwrap();
         store
             .save_snapshot(&format!("{CHAT}.pre-chat2"), &fat_bytes)
             .unwrap();

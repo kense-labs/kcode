@@ -6,10 +6,10 @@ use futures::StreamExt;
 use futures::stream::BoxStream;
 use tokio::sync::Notify;
 
-use zeron_doc::{MessageRole, MessageStatus, SessionCommandPayload};
-use zeron_engine::{EngineCore, HarnessRegistry};
-use zeron_harness::{Harness, HarnessError, RunControls};
-use zeron_proto::{
+use kcode_doc::{MessageRole, MessageStatus, SessionCommandPayload};
+use kcode_engine::{EngineCore, HarnessRegistry};
+use kcode_harness::{Harness, HarnessError, RunControls};
+use kcode_proto::{
     AgentEvent, DoneStatus, HarnessId, Model, ReasoningLevel, RunRequest, SandboxLevel,
     SteeringMode,
 };
@@ -104,7 +104,7 @@ fn answered(core: &EngineCore, prompt: &str) -> bool {
             e.role == MessageRole::Assistant
                 && e.status == Some(MessageStatus::Complete)
                 && e.parts.iter().any(
-                    |p| matches!(p, zeron_doc::MessagePart::Text { text: t, .. } if t == &text),
+                    |p| matches!(p, kcode_doc::MessagePart::Text { text: t, .. } if t == &text),
                 )
         })
 }
@@ -137,7 +137,7 @@ fn send(core: &EngineCore, id: &str, prompt: &str) {
                     access: Default::default(),
                     plan: false,
                     code_mode: false,
-                    zeron_mcp_only: false,
+                    kcode_mcp_only: false,
                     attachments: Vec::new(),
                     worktree: None,
                     resume: None,
@@ -153,10 +153,10 @@ fn send(core: &EngineCore, id: &str, prompt: &str) {
 }
 
 async fn create_chat(core: &EngineCore) {
-    let client = zeron_rpc::memory_client(core.rpc_service());
+    let client = kcode_rpc::memory_client(core.rpc_service());
     client
         .call(
-            zeron_rpc::methods::MUTATE,
+            kcode_rpc::methods::MUTATE,
             serde_json::json!({ "op": "createChat", "chatId": CHAT, "deviceId": core.device_id }),
         )
         .await

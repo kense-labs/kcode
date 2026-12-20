@@ -24,16 +24,13 @@ members = [
     "crates/notify",
     "crates/syntax",
     "crates/markdown",
-    "crates/mobile",
-    "crates/mobile-bindgen",
-    "crates/client",
     "crates/mcp",
     "crates/text",
     "crates/visual",
     "crates/visual-gpu",
     "crates/zatex",
     "crates/plugin-guard",
-    "apps/zeron",
+    "apps/kcode",
 ]
 
 [workspace.package]
@@ -43,36 +40,34 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-zeron-voice-session = { path = "crates/voice-session" }
-zeron-orb = { path = "crates/orb" }
-zeron-veil = { path = "crates/veil" }
-zeron-term = { path = "crates/term" }
-zeron-term-link = { path = "crates/term-link" }
-zeron-voice-media = { path = "crates/voice-media" }
-zeron-audio = { path = "crates/audio" }
-zeron-proto = { path = "crates/proto" }
-zeron-preview = { path = "crates/preview" }
-zeron-preview-label = { path = "crates/preview-label" }
-zeron-doc = { path = "crates/doc" }
-zeron-sync = { path = "crates/sync" }
-zeron-harness = { path = "crates/harness" }
-zeron-engine = { path = "crates/engine" }
-zeron-rpc = { path = "crates/rpc" }
-zeron-update = { path = "crates/update" }
-zeron-cli = { path = "crates/cli" }
-zeron-launch = { path = "crates/launch" }
-zeron-notify = { path = "crates/notify" }
-zeron-syntax = { path = "crates/syntax" }
-zeron-markdown = { path = "crates/markdown" }
-zeron-mobile = { path = "crates/mobile" }
-zeron-client = { path = "crates/client" }
-zeron-theme = { path = "crates/theme" }
-zeron-mcp = { path = "crates/mcp" }
-zeron-text = { path = "crates/text" }
+kcode-voice-session = { path = "crates/voice-session" }
+kcode-orb = { path = "crates/orb" }
+kcode-veil = { path = "crates/veil" }
+kcode-term = { path = "crates/term" }
+kcode-term-link = { path = "crates/term-link" }
+kcode-voice-media = { path = "crates/voice-media" }
+kcode-audio = { path = "crates/audio" }
+kcode-proto = { path = "crates/proto" }
+kcode-preview = { path = "crates/preview" }
+kcode-preview-label = { path = "crates/preview-label" }
+kcode-doc = { path = "crates/doc" }
+kcode-sync = { path = "crates/sync" }
+kcode-harness = { path = "crates/harness" }
+kcode-engine = { path = "crates/engine" }
+kcode-rpc = { path = "crates/rpc" }
+kcode-update = { path = "crates/update" }
+kcode-cli = { path = "crates/cli" }
+kcode-launch = { path = "crates/launch" }
+kcode-notify = { path = "crates/notify" }
+kcode-syntax = { path = "crates/syntax" }
+kcode-markdown = { path = "crates/markdown" }
+kcode-theme = { path = "crates/theme" }
+kcode-mcp = { path = "crates/mcp" }
+kcode-text = { path = "crates/text" }
 zatex = { path = "crates/zatex" }
-zeron-visual = { path = "crates/visual" }
-zeron-visual-gpu = { path = "crates/visual-gpu" }
-zeron-plugin-guard = { path = "crates/plugin-guard" }
+kcode-visual = { path = "crates/visual" }
+kcode-visual-gpu = { path = "crates/visual-gpu" }
+kcode-plugin-guard = { path = "crates/plugin-guard" }
 
 loro = "1.17"
 loro-protocol = "0.3"
@@ -139,10 +134,10 @@ debug = true
 [profile.dev-debug.package."*"]
 debug = true
 
-[profile.dev.package.zeron-visual]
+[profile.dev.package.kcode-visual]
 opt-level = 3
 
-[profile.dev.package.zeron-visual-gpu]
+[profile.dev.package.kcode-visual-gpu]
 opt-level = 3
 
 [profile.mobile]

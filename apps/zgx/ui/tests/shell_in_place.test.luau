@@ -582,15 +582,9 @@ test("the composer is made once: the sessions arriving, changing and growing lea
 	expect(`field @{field()}`).to_be(`field @{first}`)
 end)
 
-test("signed out, the foot says Local; Star on GitHub shows over it until put away", function()
+test("signed out, the foot says Local", function()
 	local app = open()
 	expect(app:has(`{SIDE} >> "Local"`)).to_be(true)
-	expect(app:has(`{SIDE} >> #star-banner`)).to_be(true)
-	expect(top_of(app, SIDE, "Star on GitHub") < top_of(app, SIDE, "Local")).to_be(true)
-	app:click(`#star-banner >> role:button "Dismiss"`)
-	app:frames(20)
-	expect(app:has(`{SIDE} >> #star-banner`)).to_be(false)
-	expect(app:state("shell_star_banner_dismissed")).to_be(true)
 end)
 
 local function rect(app: any, scope: string): (number, number, number, number)
@@ -819,7 +813,7 @@ test("New chat starts where the chat last open was: its project", function()
 	expect(app:state("shell_project")).to_be("atlas")
 end)
 
-test("a session's row shows its running subagents as Zeron's pill: how many, 99+ past that, none at none", function()
+test("a session's row shows its running subagents as KCode's pill: how many, 99+ past that, none at none", function()
 	local app = open()
 	local function pill(): string?
 		for line in app:tree("#sidebar"):gmatch("[^\n]+") do

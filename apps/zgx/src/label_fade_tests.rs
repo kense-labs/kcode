@@ -4,7 +4,7 @@ use zgx_script::{ScriptHost, testing::TestApp};
 const LONG: &str = "Everything to read again before the release goes out on Friday";
 
 fn mount() -> TestApp {
-    let ui = std::env::var_os("ZERON_ZGX_TEST_UI")
+    let ui = std::env::var_os("KCODE_ZGX_TEST_UI")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui"));
     let path = ui.join("shell_fixture.luau");
@@ -69,42 +69,6 @@ fn a_sidebar_label_that_does_not_fit_fades_at_its_end() {
             } else {
                 "fits, yet faded"
             }
-        );
-    }
-}
-
-fn words_x(app: &mut TestApp, id: &str) -> f32 {
-    let root = app.find(id).unwrap_or_else(|| panic!("{id} shows"));
-    let scene = app.ui.scene.borrow();
-    let mut stack = vec![root];
-    while let Some(n) = stack.pop() {
-        stack.extend(scene.children(n).iter().copied());
-        if let NodeKind::Text { text, .. } = scene.kind(n)
-            && !text.trim().is_empty()
-        {
-            return scene.bounds(n).x;
-        }
-    }
-    panic!("{id} says nothing")
-}
-
-#[test]
-fn the_foot_s_words_share_one_edge() {
-    for state in [
-        "connection_offline",
-        "connection_unsaved",
-        "connection_reconnecting",
-    ] {
-        let mut app = mount();
-        assert!(app.host.run_command(state));
-        app.frames(30);
-        let (line, star) = (
-            words_x(&mut app, "connection-line"),
-            words_x(&mut app, "star-banner"),
-        );
-        assert!(
-            (line - star).abs() < 0.5,
-            "{state}: the line's words at {line}, Star on GitHub's at {star}"
         );
     }
 }

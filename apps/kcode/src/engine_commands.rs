@@ -1,0 +1,44 @@
+use kcode_cli::EngineCommand;
+
+use crate::{auth_cli, engine_config_from_env, mcp_cli, plugin_cli};
+
+pub fn run_engine_command(command: EngineCommand) -> anyhow::Result<()> {
+    match command {
+        EngineCommand::Headless => {
+            let config = engine_config_from_env();
+            let runtime = tokio::runtime::Runtime::new()?;
+            runtime.block_on(kcode_engine::Engine::new(config).run())
+        }
+        EngineCommand::Status => {
+            let runtime = tokio::runtime::Runtime::new()?;
+            runtime.block_on(auth_cli::status(engine_config_from_env()))
+        }
+        EngineCommand::Mcp => crate::run_mcp(),
+        EngineCommand::McpPool(args) => kcode_mcp::cli::run_mcp_command(&args),
+        EngineCommand::Tool(args) => kcode_mcp::cli::run_tool_command(&args),
+        EngineCommand::McpServers(command) => {
+            let runtime = tokio::runtime::Runtime::new()?;
+            let config = engine_config_from_env();
+            runtime.block_on(mcp_cli::run(command, config.ipc_port, &config.data_dir))
+        }
+        EngineCommand::Plugin(command) => {
+            let runtime = tokio::runtime::Runtime::new()?;
+            let config = engine_config_from_env();
+            runtime.block_on(plugin_cli::run(command, config.ipc_port, &config.data_dir))
+        }
+        EngineCommand::Template(command) => {
+            let runtime = tokio::runtime::Runtime::new()?;
+            let config = engine_config_from_env();
+            runtime.block_on(plugin_cli::run_template(
+                command,
+                config.ipc_port,
+                &config.data_dir,
+            ))
+        }
+        EngineCommand::Engine => crate::background::run(),
+        EngineCommand::DiscoverModels(harness) => {
+            let runtime = tokio::runtime::Runtime::new()?;
+            runtime.block_on(kcode_engine::sign_in_catalog::print_discovered(&harness))
+        }
+    }
+}
