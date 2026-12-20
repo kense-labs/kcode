@@ -1,4 +1,4 @@
--- The tabs on the top bar over the page (`splits` keeps them): one for each two chats or more composed together, and one for a chat alone, which navigating replac
+-- The top bar shows split groups, kept tasks, and one reusable preview.
 
 local ds = require("@ds")
 local ContextMenu = require("@ds/context_menu")
@@ -125,12 +125,12 @@ end)
 local function close(key: string)
 	local before = shown:peek()
 	local at = table.find(before, key)
-	local alone = #splits.panes(key) == 1
+	local follow_neighbor = #splits.panes(key) > 1 or splits.has_kept()
 	local was_showing = splits.current_key() == key
 	splits.close_tabs({ key })
 	if was_showing then
 		local after = shown:peek()
-		local next_key = if at and not alone then after[math.min(at, #after)] else nil
+		local next_key = if at and follow_neighbor then after[math.min(at, #after)] else nil
 		if next_key then
 			route.open_session(face(next_key))
 		else
@@ -193,7 +193,7 @@ local function pane_tile(id: string, place: number): Node
 			size = TILE,
 			label = function(): string?
 				local p = now()
-				return if p then p.name else "Chat"
+				return if p then p.name else ui.t("shell.session_tabs.chat"):get()
 			end,
 			hue = function(): string?
 				local p = now()
@@ -380,6 +380,9 @@ local Tab = ui.component(function(props: { chat: string, strip: any }): Node
 				return tab_refs[other]
 			end),
 			on_press = function(e: any)
+				if e.clicks == 2 and not e.shift and not e.cmd then
+					splits.keep_tab(face(id), nil)
+				end
 				strip.press(e)
 			end,
 			on_drag = function(): any
@@ -457,7 +460,7 @@ local Tab = ui.component(function(props: { chat: string, strip: any }): Node
 						return ui.div { id = `session-tab-{id}-state`, SessionRow.state(which :: any) }
 					end
 					return ds.IconButton {
-						label = "Close tab",
+						label = ui.t("shell.session_tabs.close"),
 						tooltip = false,
 						size = "sm",
 						tone = "quiet",
@@ -589,7 +592,7 @@ function M.Strip(props: { window_x: (() -> number)?, width: (() -> number)?, sta
 		ui.row(strip.zone {
 			id = "session-tabs",
 			role = "tablist",
-			label = "Open chats",
+			label = ui.t("shell.session_tabs.open"),
 			relative = true,
 			grow = 1,
 			min_w = 0,

@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t = Instant::now();
         let preview = kcode_doc::TranscriptUpdate {
             frame: kcode_doc::TranscriptFrame::reset(&tail),
+            thread_goal: doc.thread_goal(),
             context_usage: doc.context_usage(),
             replay_baseline: Some(kcode_doc::TranscriptBaseline::capture(&tail)),
         };
@@ -51,6 +52,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let t = Instant::now();
         let update = kcode_doc::TranscriptUpdate {
             frame: kcode_doc::TranscriptFrame::reset(&entries),
+            thread_goal: doc.thread_goal(),
             context_usage: doc.context_usage(),
             replay_baseline: Some(kcode_doc::TranscriptBaseline::capture(&entries)),
         };

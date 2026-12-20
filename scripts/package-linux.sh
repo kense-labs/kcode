@@ -66,9 +66,12 @@ sys.exit(r.returncode)' "$ENGINE_BIN" "$@"
   # A workspace of its own (its own lock, patches). Built from its folder:
   # cargo reads .cargo/config.toml by where it runs, not by the manifest, and
   # the build's flags are there (Luau's NDEBUG), as scripts/package-zgx-macos.sh.
-  (cd "$ROOT/apps/zgx" && KCODE_BETA_VERSION="$ZGX_VERSION" cargo build --release --locked --features beta \
-    --manifest-path "$ROOT/apps/zgx/Cargo.toml" --target-dir "$ROOT/apps/zgx/target")
-  BIN="$ROOT/apps/zgx/target/release/kcode-zgx"
+  BIN="${ZGX_BIN:-}"
+  if [[ -z "$BIN" ]]; then
+    (cd "$ROOT/apps/zgx" && KCODE_BETA_VERSION="$ZGX_VERSION" cargo build --release --locked --features beta \
+      --manifest-path "$ROOT/apps/zgx/Cargo.toml" --target-dir "$ROOT/apps/zgx/target")
+    BIN="$ROOT/apps/zgx/target/release/kcode-zgx"
+  fi
   [[ "$("$BIN" --version)" == "kcode $ZGX_VERSION" ]] ||
     { echo "$BIN isn't the $ZGX_VERSION app (it says '$("$BIN" --version)')" >&2; exit 1; }
   if LC_ALL=C grep -aq "Luau was built with its asserts" "$BIN"; then
@@ -107,6 +110,16 @@ install -m 644 "$ROOT/LICENSE" "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/"
 mkdir -p "$STAGE/licenses/fonts"
 cp "$ROOT/assets/fonts/licenses/"* "$STAGE/licenses/fonts/"
 cp "$ROOT/crates/voice/NOTICE.md" "$STAGE/licenses/speech-models.txt"
+if [[ -n "${KCODE_KLANG_BUNDLE_DIR:-}" && -x "${KCODE_KLANG_BUNDLE_DIR}/k" ]]; then
+  mkdir -p "$STAGE/klang"
+  cp -L "${KCODE_KLANG_BUNDLE_DIR}/k" "$STAGE/klang/k"
+  chmod 755 "$STAGE/klang/k"
+  for item in stdlib tcclib native-runtime include pkg LICENSE LICENSE-APACHE NOTICE; do
+    if [[ -e "${KCODE_KLANG_BUNDLE_DIR}/$item" ]]; then
+      rsync -aL --exclude '.DS_Store' "${KCODE_KLANG_BUNDLE_DIR}/$item" "$STAGE/klang/"
+    fi
+  done
+fi
 if [[ -n "$ZGX_VERSION" ]]; then
   rsync -a --exclude '.zgx/' --exclude '/tests/' --exclude '.lock' --exclude '.DS_Store' \
     "$ROOT/apps/zgx/ui/" "$STAGE/ui/"

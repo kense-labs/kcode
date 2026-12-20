@@ -13,6 +13,7 @@ fn main() -> anyhow::Result<()> {
     match std::env::args().nth(1).as_deref() {
         Some("--noop-browser") => Ok(()),
         Some("mcp-proxy") => kcode_mcp::proxy::run(),
+        Some("klang-mcp") => kcode_engine::klang_mcp::run_stdio(),
         Some("--version" | "-V") => {
             println!("kcode-engine {}", kcode_update::current_version());
             Ok(())

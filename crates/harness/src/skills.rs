@@ -319,7 +319,7 @@ fn scan_root(
     Ok(())
 }
 
-fn read_skill(path: &Path) -> Result<Option<Skill>, HarnessError> {
+pub fn read_skill(path: &Path) -> Result<Option<Skill>, HarnessError> {
     use std::io::Read;
     if !std::fs::metadata(path)?.is_file() {
         return Ok(None);

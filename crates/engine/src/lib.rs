@@ -30,6 +30,7 @@ pub fn builtin_plugins_digest() -> &'static str {
     plugins::EMBEDDED_BUILTIN_PLUGINS_DIGEST
 }
 pub mod auth;
+pub mod builtin_skills;
 mod change_request_store;
 pub mod change_requests;
 mod chat2_checkpoint;
@@ -55,6 +56,8 @@ mod http_error;
 pub mod instance_lock;
 pub mod local_import;
 pub mod keep_running;
+pub mod klang_mcp;
+pub mod klang_toolchain;
 pub mod heap;
 pub mod managed;
 pub mod mcp_servers;
@@ -325,7 +328,11 @@ impl EngineCore {
         sessions.set_plugins(plugins.clone());
         let mcp_servers = mcp_servers::McpServers::new(&profile, data_dir, &device_id, edge.as_ref());
         sessions.set_mcp_servers(mcp_servers.clone());
+        if let Some(klang_mcp) = klang_toolchain::builtin_mcp_server(data_dir) {
+            sessions.set_builtin_mcp_servers(vec![klang_mcp]);
+        }
         if let Some(bin_dir) = managed::ensure_cli_shim(data_dir) {
+            klang_toolchain::install_shims(&bin_dir, data_dir);
             kcode_harness::set_kcode_cli_bin_dir(bin_dir);
             sessions.set_cli_shim_ready(true);
         } else {

@@ -7,6 +7,8 @@ fn main() {
         let object = out.join("dictation-permission.o");
         assert!(
             Command::new("clang")
+                .arg("-target")
+                .arg(std::env::var("TARGET").unwrap())
                 .args(["-fobjc-arc", "-c", source, "-o"])
                 .arg(&object)
                 .status()
@@ -25,6 +27,10 @@ fn main() {
         println!("cargo:rustc-link-search=native={}", out.display());
         println!("cargo:rustc-link-lib=static=dictation-permission");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
+        // The Intel SDK links CoreMedia's Swift overlay via @rpath.
+        if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
+            println!("cargo:rustc-link-arg-bin=kcode-zgx=-Wl,-rpath,/usr/lib/swift");
+        }
     }
 
     let dir = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");

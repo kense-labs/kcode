@@ -102,6 +102,37 @@ fi
 read -r turnline || exit 1
 tid=$(rid "$turnline")
 
+if has "$turnline" 'scenario:ask-read-only'; then
+  has "$turnline" '"sandboxPolicy":{"type":"readOnly"}' || exit 1
+  has "$turnline" '"approvalPolicy":"never"' || exit 1
+  has "$turnline" 'read-only investigation' || exit 1
+  emit "{\"id\":$tid,\"result\":{\"turn\":{\"id\":\"ask-1\"}}}"
+  emit '{"method":"turn/completed","params":{"turn":{"id":"ask-1","status":"completed"}}}'
+  exec sleep 30
+fi
+if has "$turnline" '"method":"thread/goal/set"'; then
+  if has "$turnline" '"objective":"backpressure"'; then
+    emit "{\"id\":$tid,\"result\":{\"goal\":{\"status\":\"active\"}}}"
+    i=0
+    while [ "$i" -lt 600 ]; do
+      emit '{"method":"thread/goal/updated","params":{"threadId":"th-1","goal":{"objective":"backpressure","status":"active","tokensUsed":120,"timeUsedSeconds":8}}}'
+      i=$((i + 1))
+    done
+    exec sleep 30
+  fi
+  has "$turnline" '"objective":"verify build"' || exit 1
+  has "$turnline" '"threadId":"th-1"' || exit 1
+  emit "{\"id\":$tid,\"result\":{\"goal\":{\"status\":\"active\"}}}"
+  emit '{"method":"thread/goal/updated","params":{"threadId":"other","goal":{"objective":"other","status":"active","tokensUsed":900,"timeUsedSeconds":1}}}'
+  emit '{"method":"thread/goal/updated","params":{"threadId":"th-1","goal":{"objective":"verify build","status":"active","tokensUsed":120,"timeUsedSeconds":8,"tokenBudget":300}}}'
+  emit '{"method":"thread/goal/updated","params":{"threadId":"th-1","goal":{"status":"active"}}}'
+  emit '{"method":"thread/goal/cleared","params":{"threadId":"other"}}'
+  emit '{"method":"thread/goal/cleared","params":{"threadId":"th-1"}}'
+  emit '{"method":"turn/started","params":{"turn":{"id":"goal-1"}}}'
+  emit '{"method":"item/agentMessage/delta","params":{"itemId":"msg","delta":"Goal fixture result"}}'
+  emit '{"method":"turn/completed","params":{"turn":{"id":"goal-1","status":"completed"}}}'
+  exec sleep 30
+fi
 if has "$turnline" '"method":"thread/compact/start"'; then
   emit "{\"id\":$tid,\"result\":{}}"
   emit '{"method":"turn/started","params":{"turn":{"id":"native-1"}}}'

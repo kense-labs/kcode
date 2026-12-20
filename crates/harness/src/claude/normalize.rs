@@ -4,6 +4,27 @@ use kcode_proto::{AgentEvent, DoneStatus, HarnessId, TodoItem, TodoStatus, ToolC
 use super::wire::{ContentBlock, Frame, MessageFrame, ResultFrame};
 use crate::acp::normalize::file_diff;
 
+// An overflowing total cannot be partitioned into accurate token counts.
+fn prompt_usage(
+    input: Option<u64>,
+    cached: Option<u64>,
+    written: Option<u64>,
+) -> Option<kcode_proto::ContextUsage> {
+    input.or(cached).or(written)?;
+    let input = input.unwrap_or(0).checked_add(written.unwrap_or(0))?;
+    let cached_input = cached.unwrap_or(0);
+    let total = input.checked_add(cached_input)?;
+    Some(kcode_proto::ContextUsage {
+        tokens: Some(total),
+        window: None,
+        breakdown: Some(kcode_proto::ContextBreakdown {
+            cached_input,
+            input,
+            ..Default::default()
+        }),
+    })
+}
+
 fn assistant_error_text(code: &str) -> String {
     match code {
         "authentication_failed" => "Authentication failed — sign in to Claude again.".into(),
@@ -1192,23 +1213,13 @@ impl Normalizer {
                     .collect();
                 self.last_model = f.message.model.clone().or(self.last_model.take());
                 if let Some(usage) = &f.message.usage {
-                    let fields = [
-                        "input_tokens",
-                        "cache_read_input_tokens",
-                        "cache_creation_input_tokens",
-                    ];
-                    if fields
-                        .iter()
-                        .any(|key| usage.get(*key).and_then(Value::as_u64).is_some())
-                    {
-                        let tokens = fields
-                            .iter()
-                            .filter_map(|key| usage.get(*key).and_then(Value::as_u64))
-                            .fold(0u64, u64::saturating_add);
-                        out.push(AgentEvent::ContextUsage {
-                            tokens: Some(tokens),
-                            window: None,
-                        });
+                    let read = |key: &str| usage.get(key).and_then(Value::as_u64);
+                    if let Some(usage) = prompt_usage(
+                        read("input_tokens"),
+                        read("cache_read_input_tokens"),
+                        read("cache_creation_input_tokens"),
+                    ) {
+                        out.push(AgentEvent::ContextReport { usage });
                     }
                 }
                 if let Some(code) = &f.error {
@@ -3249,19 +3260,32 @@ mod tests {
 mod context_tests {
     use super::*;
     #[test]
+    fn context_overflow_never_publishes_a_truncated_total() {
+        assert!(prompt_usage(None, None, None).is_none());
+        assert!(prompt_usage(Some(u64::MAX), None, Some(1)).is_none());
+        assert!(prompt_usage(Some(u64::MAX), Some(1), None).is_none());
+        let max = prompt_usage(None, Some(u64::MAX), Some(0)).unwrap();
+        assert_eq!(max.tokens, Some(u64::MAX));
+        assert_eq!(max.breakdown.unwrap().cached_input, u64::MAX);
+    }
+
+    #[test]
     fn context_counts_cached_prompt_and_matches_primary_model() {
         let mut normalizer = Normalizer::new();
         let events = normalizer.normalize(super::super::wire::parse_frame(r#"{"type":"assistant","message":{"model":"primary","content":[],"usage":{"input_tokens":200,"cache_read_input_tokens":40000,"cache_creation_input_tokens":1800,"output_tokens":100}}}"#).unwrap(), false);
-        assert!(events.contains(&AgentEvent::ContextUsage {
-            tokens: Some(42000),
-            window: None
+        assert!(events.contains(&AgentEvent::ContextReport {
+            usage: kcode_proto::ContextUsage {
+                tokens: Some(42000),
+                window: None,
+                breakdown: Some(kcode_proto::ContextBreakdown {
+                    cached_input: 40000,
+                    input: 2000,
+                    ..Default::default()
+                }),
+            },
         }));
         let events = normalizer.normalize(super::super::wire::parse_frame(r#"{"type":"assistant","parent_tool_use_id":"child","message":{"model":"child","content":[],"usage":{"input_tokens":999999}}}"#).unwrap(), false);
-        assert!(
-            !events
-                .iter()
-                .any(|e| matches!(e, AgentEvent::ContextUsage { .. }))
-        );
+        assert!(events.is_empty(), "{events:?}");
         let events = normalizer.normalize(super::super::wire::parse_frame(r#"{"type":"result","subtype":"success","usage":{"input_tokens":999999},"modelUsage":{"primary":{"contextWindow":200000},"child":{"contextWindow":1000000}}}"#).unwrap(), false);
         assert!(events.contains(&AgentEvent::ContextUsage {
             tokens: None,

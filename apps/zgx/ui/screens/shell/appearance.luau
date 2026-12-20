@@ -2,6 +2,7 @@
 
 local state = require("@app/screens/onboarding/state")
 local actions = require("@app/screens/onboarding/actions")
+local words = require("@app/screens/plugins/words")
 local plugins = require("@app/screens/plugins/state")
 
 local M = {}
@@ -45,7 +46,7 @@ M.providers = ui.computed(function(): { { id: string, name: string } }
 		if p.status == "on" and p.ui and p.ui.change then
 			for _, at in p.ui.change do
 				if at == M.SELECTOR then
-					table.insert(out, { id = p.id, name = p.name })
+					table.insert(out, { id = p.id, name = words.name(p) })
 					break
 				end
 			end

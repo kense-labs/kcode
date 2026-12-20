@@ -109,16 +109,28 @@ impl Normalizer {
                     }
                 }
                 let usage = &message["usage"];
-                if usage.is_object() {
-                    let n = |key| usage[key].as_u64().unwrap_or(0);
-                    let input = n("input") + n("cacheRead") + n("cacheWrite");
+                let n = |key: &str| usage[key].as_u64().unwrap_or(0);
+                if usage.is_object()
+                    && let Some(input) = n("input")
+                        .checked_add(n("cacheRead"))
+                        .and_then(|v| v.checked_add(n("cacheWrite")))
+                    && let Some(total) = input.checked_add(n("output"))
+                {
                     events.push(AgentEvent::Usage {
                         input_tokens: input,
                         output_tokens: n("output"),
                     });
-                    events.push(AgentEvent::ContextUsage {
-                        tokens: Some(input + n("output")),
-                        window: self.window,
+                    events.push(AgentEvent::ContextReport {
+                        usage: kcode_proto::ContextUsage {
+                            tokens: Some(total),
+                            window: self.window,
+                            breakdown: Some(kcode_proto::ContextBreakdown {
+                                input: input - n("cacheRead"),
+                                cached_input: n("cacheRead"),
+                                output: n("output"),
+                                ..Default::default()
+                            }),
+                        },
                     });
                 }
             }
@@ -265,6 +277,33 @@ fn tool(name: &str, args: &Value, omp: bool) -> ToolCall {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn context_counts_cache_once_and_rejects_overflow() {
+        let mut n = Normalizer::default();
+        n.window = Some(1000);
+        let message = |input| json!({"type":"message_end","message":{
+            "role":"assistant","stopReason":"stop","content":[],
+            "usage":{"input":input,"cacheRead":30,"cacheWrite":5,"output":10}
+        }});
+        assert!(n.map(&message(20)).contains(&AgentEvent::ContextReport {
+            usage: kcode_proto::ContextUsage {
+                tokens: Some(65),
+                window: Some(1000),
+                breakdown: Some(kcode_proto::ContextBreakdown {
+                    input: 25,
+                    cached_input: 30,
+                    output: 10,
+                    ..Default::default()
+                })
+            }
+        }));
+        for input in [u64::MAX, u64::MAX - 30, u64::MAX - 35] {
+            assert!(n.map(&message(input)).is_empty());
+            assert_eq!(n.status(), DoneStatus::Completed);
+        }
+    }
+
     #[test]
     fn final_message_reconciles_without_duplicate_text_and_retry_clears_error() {
         let mut n = Normalizer::default();

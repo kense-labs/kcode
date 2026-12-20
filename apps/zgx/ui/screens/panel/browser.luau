@@ -1161,39 +1161,45 @@ Page = ui.component(function(props: Props): Node
 			ui.div { grow = 1 },
 			ui.show(function(): boolean
 				return phase() == "saving"
-			end, ds.ProgressRing {
-				value = function(): number?
-					local x = it()
-					return if x.total and x.total > 0 then (x.received or 0) / x.total else nil
-				end,
-				size = 14,
-				tone = "neutral",
-				label = one.name,
-			}),
+			end, function(): Node
+				return ds.ProgressRing {
+					value = function(): number?
+						local x = it()
+						return if x.total and x.total > 0 then (x.received or 0) / x.total else nil
+					end,
+					size = 14,
+					tone = "neutral",
+					label = one.name,
+				}
+			end),
 			ui.show(function(): boolean
 				return phase() == "saved" and it().path ~= nil
-			end, ds.Button {
-				tone = "ghost",
-				size = "sm",
-				on_click = function()
-					local path = it().path
-					if path then
-						pcall(ui.call, "image.reveal", { path = path })
-					end
-				end,
-				ui.text { ui.t("panel.browser.download.show", { platform = ds.Locale.platform() }) },
-			}),
+			end, function(): Node
+				return ds.Button {
+					tone = "ghost",
+					size = "sm",
+					on_click = function()
+						local path = it().path
+						if path then
+							pcall(ui.call, "image.reveal", { path = path })
+						end
+					end,
+					ui.text { ui.t("panel.browser.download.show", { platform = ds.Locale.platform() }) },
+				}
+			end),
 			ui.show(function(): boolean
 				return phase() ~= "asking" and phase() ~= "saving"
-			end, IconButton {
-				icon = "close",
-				size = "sm",
-				tone = "quiet",
-				label = ui.t("panel.browser.download.dismiss", { name = one.name }),
-				on_click = function()
-					change(one.id, nil)
-				end,
-			}),
+			end, function(): Node
+				return IconButton {
+					icon = "close",
+					size = "sm",
+					tone = "quiet",
+					label = ui.t("panel.browser.download.dismiss", { name = one.name }),
+					on_click = function()
+						change(one.id, nil)
+					end,
+				}
+			end),
 		}
 	end, {
 		key = function(one: Download): string

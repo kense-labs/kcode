@@ -208,6 +208,16 @@ try {
         }
         New-Item -ItemType Directory -Force -Path (Join-Path $files 'engine') | Out-Null
         Copy-Item -LiteralPath $ZgxEngine -Destination (Join-Path $files 'engine/kcode.exe')
+        if ($env:KCODE_KLANG_BUNDLE_DIR -and (Test-Path -LiteralPath (Join-Path $env:KCODE_KLANG_BUNDLE_DIR 'k.exe'))) {
+            $klangDst = Join-Path $files 'engine/klang'
+            New-Item -ItemType Directory -Force -Path $klangDst | Out-Null
+            foreach ($item in @('k.exe', 'stdlib', 'tcclib', 'native-runtime', 'include', 'pkg', 'LICENSE', 'LICENSE-APACHE', 'NOTICE')) {
+                $src = Join-Path $env:KCODE_KLANG_BUNDLE_DIR $item
+                if (Test-Path -LiteralPath $src) {
+                    Copy-Item -LiteralPath $src -Destination (Join-Path $klangDst $item) -Recurse -Force
+                }
+            }
+        }
         $engineVersion = Get-KCodeVersion $ZgxEngine
         $engineSha256 = (Get-FileHash -LiteralPath (Join-Path $files 'engine/kcode.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
         $uiRoot = ((Resolve-Path -LiteralPath (Join-Path $files 'ui')).Path).TrimEnd('\', '/')

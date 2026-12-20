@@ -1023,9 +1023,23 @@ pub enum DoneStatus {
     Errored,
 }
 
+/// Latest provider-reported goal, independent of context-window usage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadGoal {
+    pub objective: String,
+    pub status: String,
+    pub token_budget: Option<u64>,
+    pub tokens_used: u64,
+    pub time_used_seconds: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum AgentEvent {
+    GoalReport {
+        goal: Option<ThreadGoal>,
+    },
     #[serde(rename_all = "camelCase")]
     SessionStarted {
         harness: HarnessId,
@@ -1081,6 +1095,10 @@ pub enum AgentEvent {
     ToolReviewed {
         id: String,
         review: ToolReview,
+    },
+    #[serde(rename_all = "camelCase")]
+    ContextReport {
+        usage: ContextUsage,
     },
     #[serde(rename_all = "camelCase")]
     ContextUsage {
@@ -1526,6 +1544,43 @@ mod tests {
 pub struct ContextUsage {
     pub tokens: Option<u64>,
     pub window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub breakdown: Option<ContextBreakdown>,
+}
+
+/// Disjoint token counts for the current context, never cumulative billing totals.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ContextBreakdown {
+    pub system_prompt: u64,
+    pub tool_definitions: u64,
+    pub rules: u64,
+    pub skills: u64,
+    pub dynamic_tools: u64,
+    pub subagents: u64,
+    pub summary: u64,
+    pub conversation: u64,
+    pub cached_input: u64,
+    pub input: u64,
+    pub reasoning: u64,
+    pub output: u64,
+}
+
+impl ContextBreakdown {
+    /// Content categories and input/output counters are different views of the
+    /// same tokens. Never stack both, even if their partial sums fit the limit.
+    pub fn fits(self, tokens: u64) -> bool {
+        let content = [
+            self.system_prompt, self.tool_definitions, self.rules, self.skills,
+            self.dynamic_tools, self.subagents, self.summary, self.conversation,
+        ];
+        let counts = [self.cached_input, self.input, self.reasoning, self.output];
+        if content.iter().any(|&n| n > 0) && counts.iter().any(|&n| n > 0) {
+            return false;
+        }
+        content.into_iter().chain(counts).try_fold(0u64, u64::checked_add)
+            .is_some_and(|sum| sum > 0 && sum <= tokens)
+    }
 }
 
 impl ContextUsage {

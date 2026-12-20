@@ -1,6 +1,7 @@
 --!strict
 
 local M = {}
+local shown = ui.shared("kcode.locale", "en")
 
 export type Item = { name: string, description: string? }
 export type Line = { title: string, detail: string?, risky: boolean, icon: string, literal: { string }?, items: { Item }? }
@@ -465,6 +466,13 @@ function M.from(source: any): string?
 	return nil
 end
 
+function M.name(item: any): string
+	if item.id == "parallax-scenes" and item.name == "Parallax scenes" then
+		return s("plugins.builtin.scenes.name")
+	end
+	return item.name
+end
+
 function M.about(item: any): string
 	if item.failed then
 		return s("plugins.words.about.failed", { reason = item.failed })
@@ -477,6 +485,15 @@ function M.about(item: any): string
 			return s("plugins.words.about.asks_more")
 		end
 		return s("plugins.words.about.waiting")
+	end
+	if item.builtin and shown:get() ~= "en" then
+		if item.id == "parallax-scenes" then
+			return s("plugins.builtin.scenes.description")
+		elseif item.id == "git" then
+			return s("plugins.builtin.git")
+		elseif item.id == "github" then
+			return s("plugins.builtin.github")
+		end
 	end
 	return if item.description and item.description ~= "" then item.description else s("plugins.words.about.no_description")
 end
@@ -571,12 +588,12 @@ function M.tile(p: any, size: number): Node
 	if type(svg) == "string" and svg ~= "" then
 		local g = math.floor(size * 0.58 + 0.5)
 		return ds.Tile {
-			label = p.name,
+			label = M.name(p),
 			size = size,
 			inside = ui.svg { code = svg, w = g, h = g, shrink = 0, tint = "$text.primary", aria_hidden = true },
 		}
 	end
-	return ds.Tile { label = p.name, hue = M.hue(p.id), size = size }
+	return ds.Tile { label = M.name(p), hue = M.hue(p.id), size = size }
 end
 function M.hue(id: string): string
 	local n = 0

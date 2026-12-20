@@ -118,6 +118,8 @@ mod long_thread_tests;
 mod editor_scroll_tests;
 #[cfg(test)]
 mod i18n_tests;
+#[cfg(test)]
+mod desktop_proof;
 mod updates;
 #[cfg(test)]
 mod visuals_tests;
@@ -1790,6 +1792,49 @@ return ui.text { "file_tree_ok" }
     }
 
     #[test]
+    fn desktop_feature_scenarios() {
+        // The Luau runner filters names, not files. Isolate the selected suites
+        // without changing the checkout or hiding a suite that registered zero cases.
+        use std::{fs, path::Path};
+        const SUITES: &[&str] = &[
+            "composer_actions", "composer_place", "sidebar_defaults", "sidebar_groups",
+            "sidebar_activity", "session_tabs", "plugin_settings", "language", "appshots", "wallpaper",
+            "orchestration",
+        ];
+        fn stage(src: &Path, dst: &Path) {
+            fs::create_dir_all(dst).unwrap();
+            for item in fs::read_dir(src).unwrap() {
+                let item = item.unwrap();
+                let path = item.path();
+                let target = dst.join(item.file_name());
+                if item.file_type().unwrap().is_dir() {
+                    stage(&path, &target);
+                } else if item.file_type().unwrap().is_file() {
+                    if let Some(name) = item.file_name().to_str().unwrap().strip_suffix(".test.luau")
+                        && !SUITES.contains(&name)
+                    {
+                        continue;
+                    }
+                    fs::copy(path, target).unwrap();
+                }
+            }
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        stage(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ui"), tmp.path());
+        let report = zgx_script::test_runner::run(tmp.path(), None, |case| {
+            if let Some(err) = &case.failure {
+                eprintln!("{}: {err}", case.name);
+            }
+        }).unwrap();
+        for suite in SUITES {
+            let file = format!("{suite}.test.luau");
+            assert!(report.outcomes.iter().any(|case| case.file.ends_with(&file)), "no cases in {file}");
+        }
+        eprintln!("{} Luau scenarios, {} failed", report.outcomes.len(), report.failed());
+        assert_eq!(report.failed(), 0);
+    }
+
+    #[test]
     fn luau_perf_regression_tests_pass() {
         let ui = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("ui");
         for filter in [
@@ -1866,6 +1911,18 @@ local Mentions = require("@ds/composer_mentions")
 local SidebarV3 = require("@ds/sidebar")
 local Syntax = require("@ds/syntax")
 local Markdown = require("@ds/markdown")
+
+assert(Syntax.language("src/agent_service.k") == "klang")
+assert(Syntax.name("k") == "K")
+local k = Syntax.lines('fn sync_agent(cfg: AgentConfig) -> i64 {\n/* outer /* nested */\n */ return true; }', "k")
+local colors = {}
+for _, run in k[1] do
+	colors[run.text] = run.color
+end
+assert(colors.fn == "$kcode.syntax.keyword" and colors.sync_agent == "$kcode.syntax.function")
+assert(colors.AgentConfig == "$kcode.syntax.type" and colors.i64 == "$kcode.syntax.type")
+assert(k[3][1].color == "$kcode.syntax.comment")
+assert(k[3][1].text == " */")
 
 local syntax_cases = {
 	{ lang = "python", line = 'path = "C:\\日本語"' },

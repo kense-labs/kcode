@@ -92,7 +92,7 @@ local function settled(plain: string, versioned: string): (done: any) -> ()
 		if done.waiting then
 			return
 		end
-		local name = done.plugin.name or done.plugin.id
+		local name = words.name(done.plugin) or done.plugin.id
 		local version = if type(done.plugin.version) == "string" and done.plugin.version ~= "" then done.plugin.version else nil
 		ds.toast.show {
 			title = if version then ui.t(versioned, { name = name, version = version }) else ui.t(plain, { name = name }),
@@ -168,7 +168,7 @@ local function matches(p: state.Item, q: string): boolean
 	if q == "" then
 		return true
 	end
-	local hay = string.lower(`{p.name} {p.description or ""} {words.author(p)}`)
+	local hay = string.lower(`{words.name(p)} {words.about(p)} {p.name} {p.description or ""} {words.author(p)}`)
 	return string.find(hay, q, 1, true) ~= nil
 end
 
@@ -241,7 +241,7 @@ local Control = ui.component(function(props: { now: State<any>, on: string? }): 
 			end, ds.IconButton {
 			icon = "settings-minimalistic",
 			label = function(): string
-				return ui.t("plugins.page.settings_of", { name = now:get().name }):get()
+				return ui.t("plugins.page.settings_of", { name = words.name(now:get()) }):get()
 			end,
 			size = "sm",
 			tone = "quiet",
@@ -257,10 +257,10 @@ local Control = ui.component(function(props: { now: State<any>, on: string? }): 
 			switch = ds.Switch {
 				value = on,
 				label = function(): string
-					return now:get().name
+					return words.name(now:get())
 				end,
 				on_change = function(value: boolean)
-					local id, name = now:peek().id, now:peek().name
+					local id, name = now:peek().id, words.name(now:peek())
 					ui.after(SETTLE_MS, function()
 						if on:peek() ~= value then
 							return
@@ -297,7 +297,7 @@ local Control = ui.component(function(props: { now: State<any>, on: string? }): 
 		ds.IconButton {
 			icon = "trash-bin-minimalistic",
 			label = function(): string
-				local name = now:get().name
+				local name = words.name(now:get())
 				return if now:get().builtin
 					then ui.t("plugins.page.builtin", { name = name }):get()
 					else ui.t("plugins.page.remove_named", { name = name }):get()
@@ -338,7 +338,7 @@ local UpdateLink = ui.component(function(props: { now: State<any> }): Node
 		hover = { color = "$accent" },
 		on_click = function()
 			if not busy() then
-				update(now:peek().id, now:peek().name)
+				update(now:peek().id, words.name(now:peek()))
 			end
 		end,
 		ui.text {
@@ -357,7 +357,7 @@ end)
 local function row(p: state.Item, _i: number, now: State<any>): Node
 	return ds.Settings.Row {
 		label = function(): string
-			return now:get().name
+			return words.name(now:get())
 		end,
 		description = function(): string
 			local it = now:get()

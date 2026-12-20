@@ -274,22 +274,40 @@ pub(crate) fn usage_event(params: &Value) -> Option<AgentEvent> {
 pub(crate) fn context_usage_event(params: &Value) -> Option<AgentEvent> {
     let usage = field(params, &["tokenUsage", "token_usage"])?;
     let last = usage.get("last");
-    let tokens = last
-        .and_then(|last| field(last, &["totalTokens", "total_tokens"]).and_then(Value::as_u64))
-        .or_else(|| {
-            let last = last?;
-            let input = field(last, &["inputTokens", "input_tokens"])?.as_u64()?;
-            Some(
-                input.saturating_add(
-                    field(last, &["outputTokens", "output_tokens"])
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0),
-                ),
-            )
-        });
+    let count = |names: &[&str]| field(last?, names)?.as_u64();
+    let input = count(&["inputTokens", "input_tokens"]);
+    let output = count(&["outputTokens", "output_tokens"]);
+    let tokens = count(&["totalTokens", "total_tokens"])
+        .or_else(|| input?.checked_add(output.unwrap_or(0)));
     let window = field(usage, &["modelContextWindow", "model_context_window"])
         .and_then(Value::as_u64)
         .filter(|n| *n > 0);
+    if let Some(total) = tokens {
+        let input = input.unwrap_or(0);
+        let output = output.unwrap_or(0);
+        // Cached reads and reasoning are included in the respective parent counts.
+        // Inconsistent counters cannot be reconciled by clamping their values.
+        let cached = count(&["cachedInputTokens", "cached_input_tokens"]).unwrap_or(0);
+        let reasoning = count(&["reasoningOutputTokens", "reasoning_output_tokens"]).unwrap_or(0);
+        if (input > 0 || output > 0)
+            && cached <= input
+            && reasoning <= output
+            && input.checked_add(output).is_some_and(|n| n <= total)
+        {
+            return Some(AgentEvent::ContextReport {
+                usage: kcode_proto::ContextUsage {
+                    tokens, window,
+                    breakdown: Some(kcode_proto::ContextBreakdown {
+                        cached_input: cached,
+                        input: input - cached,
+                        reasoning,
+                        output: output - reasoning,
+                        ..Default::default()
+                    }),
+                },
+            });
+        }
+    }
     (tokens.is_some() || window.is_some()).then_some(AgentEvent::ContextUsage { tokens, window })
 }
 
@@ -1643,6 +1661,42 @@ mod tests {
 mod context_tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn context_usage_excludes_cached_and_reasoning_subtotals() {
+        let Some(AgentEvent::ContextReport { usage }) = context_usage_event(&json!({"tokenUsage": {
+            "last": {"inputTokens": 120, "cachedInputTokens": 80, "outputTokens": 60, "reasoningOutputTokens": 15}
+        }})) else { panic!("missing context breakdown") };
+        let b = usage.breakdown.unwrap();
+        assert_eq!((b.cached_input, b.input, b.reasoning, b.output), (80, 40, 15, 45));
+        assert_eq!(usage.tokens, Some(180));
+    }
+
+    #[test]
+    fn context_total_survives_a_snapshot_without_usable_details() {
+        let last = json!({
+            "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0,
+            "reasoning_output_tokens": 0, "total_tokens": 33086
+        });
+        assert_eq!(
+            context_usage_event(&json!({"token_usage": {"last": last}})),
+            Some(AgentEvent::ContextUsage { tokens: Some(33086), window: None })
+        );
+    }
+
+    #[test]
+    fn context_rejects_impossible_subtotals() {
+        for last in [
+            json!({"inputTokens": 6, "cachedInputTokens": 7, "outputTokens": 4, "totalTokens": 10}),
+            json!({"inputTokens": 6, "reasoningOutputTokens": 5, "outputTokens": 4, "totalTokens": 10}),
+            json!({"inputTokens": 7, "outputTokens": 4, "totalTokens": 10}),
+        ] {
+            assert_eq!(
+                context_usage_event(&json!({"tokenUsage": {"last": last}})),
+                Some(AgentEvent::ContextUsage { tokens: Some(10), window: None })
+            );
+        }
+    }
+
     #[test]
     fn context_uses_latest_call_not_thread_total() {
         assert_eq!(

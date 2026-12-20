@@ -38,6 +38,8 @@ end
 
 test("groups stand the most recently active first, by project and by device", function()
 	local app = open()
+	expect(app:state("screens/shell/activity.luau::shell_sidebar_activity")).to_be(false)
+	expect(table.concat(app:state(ORGANIZE) :: any, ",")).to_be("project")
 	local atlas = node(app, "button", "Atlas")
 	local borealis = node(app, "button", "Borealis")
 	expect(top(app, "Atlas") < top(app, "Borealis")).to_be(true)

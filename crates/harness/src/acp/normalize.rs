@@ -673,6 +673,15 @@ pub(crate) fn map_update_with_kinds(
                 .find_map(|key| update.get(*key).and_then(Value::as_u64))
                 .filter(|n| *n > 0);
             if tokens.is_some() || window.is_some() {
+                let details = update.get("breakdown").or_else(|| update.pointer("/_meta/breakdown"));
+                if let (Some(value), Some(total)) = (details, tokens)
+                    && let Ok(parts) = serde_json::from_value::<kcode_proto::ContextBreakdown>(value.clone())
+                    && parts.fits(total)
+                {
+                    return vec![AgentEvent::ContextReport {
+                        usage: kcode_proto::ContextUsage { tokens, window, breakdown: Some(parts) },
+                    }];
+                }
                 vec![AgentEvent::ContextUsage { tokens, window }]
             } else {
                 Vec::new()
@@ -746,6 +755,33 @@ pub(crate) fn preferred_allow_option(options: &[Value]) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn context_usage_keeps_optional_categories() {
+        let events = map_update(&json!({
+            "sessionUpdate": "usage_update", "used": 50, "size": 100,
+            "breakdown": { "systemPrompt": 12, "conversation": 38 }
+        }));
+        let [AgentEvent::ContextReport { usage }] = events.as_slice() else { panic!("no report") };
+        let b = usage.breakdown.unwrap();
+        assert_eq!((b.system_prompt, b.conversation), (12, 38));
+        assert_eq!((usage.tokens, usage.window), (Some(50), Some(100)));
+    }
+
+    #[test]
+    fn context_usage_does_not_stack_overlapping_or_invalid_parts() {
+        for breakdown in [
+            json!({"conversation": 15, "input": 10}),
+            json!({"rules": 45, "conversation": 10}),
+            json!({"skills": u64::MAX, "rules": 1}),
+            json!({"conversation": -5}),
+        ] {
+            assert_eq!(
+                map_update(&json!({"sessionUpdate": "usage_update", "used": 50, "breakdown": breakdown})),
+                vec![AgentEvent::ContextUsage { tokens: Some(50), window: None }]
+            );
+        }
+    }
 
     #[test]
     fn message_and_thought_chunks_map_to_deltas() {

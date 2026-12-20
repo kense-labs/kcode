@@ -194,11 +194,14 @@ fn a_selection_dragged_past_the_edge_carries_the_code_sideways() {
     let (_, col) = caret(&mut app);
     let text = app.text("role:button \"Go to Line\"");
     assert!(text.contains("selected"), "nothing was selected: {text:?}");
-    let visible_cols = ((view.x + view.width - left) / 7.) as u32;
+    // The minimap occupies the right edge of the viewer. Start the return
+    // drag inside the text, where selection gestures are handled.
+    let text_right = app.bounds("#code-minimap").x;
+    let visible_cols = ((text_right - left) / 7.) as u32;
     assert!(col > visible_cols, "the drag didn't carry the code past what showed (column {col}, about {visible_cols} showing)");
     let scrolled = left_column(&mut app);
     assert!(scrolled > 1, "the code isn't scrolled to start with (column {scrolled})");
-    let right = view.x + view.width - 20.;
+    let right = text_right - 20.;
     drag_and_hold(&mut app, right, view.x + 2., y, 3000);
     assert_eq!(left_column(&mut app), 1, "a drag past the left edge didn't carry the code back");
 }
@@ -235,3 +238,27 @@ fn settings_code_font_size_sizes_the_code_and_its_rows() {
 
 
 
+
+#[test]
+fn minimap_navigates_the_virtual_editor_without_moving_the_caret() {
+    let mut app = mount();
+    let before = caret(&mut app);
+    let map = app.bounds("#code-minimap");
+    let x = map.x + map.width / 2.;
+    click_at(&mut app, x, map.y + map.height * 0.8);
+    assert_eq!(caret(&mut app), before);
+    let thumb = app.bounds("#code-minimap-viewport");
+    assert!(thumb.y > map.y + map.height * 0.7);
+    let (y, button) = (thumb.y + 2., PointerButton::Primary);
+    app.ui.dispatch(InputEvent::PointerDown { x, y, button });
+    app.ui.dispatch(InputEvent::PointerMove { x, y: map.y });
+    app.ui.dispatch(InputEvent::PointerUp { x, y: map.y, button });
+    app.frames(8);
+    assert!((app.bounds("#code-minimap-viewport").y - map.y).abs() < 1.);
+    wheel(&mut app, 0., 900.);
+    assert!(app.bounds("#code-minimap-viewport").y > map.y);
+    click_at(&mut app, x, map.y + map.height / 2.);
+    let view = app.bounds("#file-viewer");
+    click_at(&mut app, LEFT.with(|l| l.get()) + 20., view.y + view.height / 2.);
+    assert!((280..320).contains(&caret(&mut app).0));
+}

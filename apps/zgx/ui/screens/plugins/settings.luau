@@ -41,12 +41,94 @@ export type Entry = {
 
 M.list = ui.shared("plugins.settings", {} :: { Entry })
 
+-- Translate only the display copy. The bridge and saved choices use manifest IDs and values.
+local option_keys: { [string]: string } = {
+	["shuffle"] = "plugins.builtin.scenes.shuffle",
+	["violet-dusk"] = "plugins.builtin.scenes.violet_dusk",
+	["aurora"] = "plugins.builtin.scenes.aurora",
+	["blossom"] = "plugins.builtin.scenes.blossom",
+	["lighthouse"] = "plugins.builtin.scenes.lighthouse",
+	["canyon"] = "plugins.builtin.scenes.canyon",
+	["lotus"] = "plugins.builtin.scenes.lotus",
+	["icebergs"] = "plugins.builtin.scenes.icebergs",
+	["wheat"] = "plugins.builtin.scenes.wheat",
+	["volcano"] = "plugins.builtin.scenes.volcano",
+	["terraces"] = "plugins.builtin.scenes.terraces",
+	["surf"] = "plugins.builtin.scenes.surf",
+	["saturnine"] = "plugins.builtin.scenes.saturnine",
+	["rooftops"] = "plugins.builtin.scenes.rooftops",
+	["station"] = "plugins.builtin.scenes.station",
+	["off"] = "plugins.builtin.scenes.off",
+	["subtle"] = "plugins.builtin.scenes.subtle",
+	["normal"] = "plugins.builtin.scenes.normal",
+	["deep"] = "plugins.builtin.scenes.deep",
+}
+
+local function display_entry(raw: Entry): Entry
+	local scenes = raw.plugin == "parallax-scenes" and raw.name == "Parallax scenes"
+	if not scenes and raw.plugin ~= "github" then
+		return raw
+	end
+	local e = table.clone(raw)
+	if scenes then
+		e.name = ui.t("plugins.builtin.scenes.name"):get()
+		e.description = ui.t("plugins.builtin.scenes.intro"):get()
+	end
+	e.settings = {}
+	for _, setting in raw.settings do
+		local s = table.clone(setting)
+		if not scenes then
+			if s.id == "open_pr_links" then
+				s.label = ui.t("plugins.builtin.open_pr_links"):get()
+				s.description = ui.t("plugins.builtin.open_pr_hint"):get()
+			end
+		elseif s.kind == "wallpaper" then
+			s.section = ui.t("plugins.builtin.scenes.wallpaper"):get()
+		elseif s.id == "scene" or s.id == "parallax" then
+			if s.id == "scene" then
+				s.section = ui.t("plugins.builtin.scenes.scene"):get()
+				s.label = s.section
+				s.description = ui.t("plugins.builtin.scenes.scene_hint"):get()
+			else
+				s.section = ui.t("plugins.builtin.scenes.motion"):get()
+				s.label = ui.t("plugins.builtin.scenes.parallax"):get()
+				s.description = ui.t("plugins.builtin.scenes.parallax_hint"):get()
+			end
+			local options: { Option } = {}
+			for _, source in setting.options or {} do
+				local o = table.clone(source)
+				local key = option_keys[o.value]
+				if key then
+					o.label = ui.t(key):get()
+				end
+				if o.value == "off" then
+					o.description = ui.t("plugins.builtin.scenes.off_hint"):get()
+				elseif o.value == "shuffle" then
+					o.description = ui.t("plugins.builtin.scenes.shuffle_hint"):get()
+				end
+				table.insert(options, o)
+			end
+			s.options = options
+		end
+		table.insert(e.settings, s)
+	end
+	return e
+end
+
+local displayed = ui.computed(function(): { Entry }
+	local entries: { Entry } = {}
+	for _, raw in M.list:get() do
+		table.insert(entries, display_entry(raw))
+	end
+	return entries
+end)
+
 function M.page_id(plugin: string): string
 	return `plugin-{plugin}`
 end
 
 function M.of(plugin: string): Entry?
-	for _, e in M.list:get() do
+	for _, e in displayed:get() do
 		if e.plugin == plugin then
 			return e
 		end
@@ -375,7 +457,7 @@ local function shape(e: Entry?): string
 	if not e then
 		return ""
 	end
-	local parts: { string } = {}
+	local parts: { string } = { e.name }
 	for _, s in e.settings do
 		local opts: { string } = {}
 		for _, o in s.options or {} do
@@ -532,7 +614,7 @@ local function icon_of(plugin: string): string?
 end
 local function pages(): { shell.Page }
 	local out: { shell.Page } = {}
-	for _, e in M.list:get() do
+	for _, e in displayed:get() do
 		local plugin = e.plugin
 		table.insert(out, {
 			id = M.page_id(plugin),
@@ -556,15 +638,22 @@ end
 local indexed: { [string]: boolean } = {}
 ui.effect(function()
 	local now: { [string]: boolean } = {}
-	for _, e in M.list:get() do
+	for _, e in displayed:get() do
 		local page = M.page_id(e.plugin)
 		now[page] = true
 		local rows: { search.Row } = {}
 		for _, s in e.settings do
-			local terms = if s.kind == "permission"
+			local terms: search.Words? = if s.kind == "permission"
 				then ui.t("plugins.settings.permission_terms")
 				elseif s.kind == "wallpaper" then ui.t("plugins.settings.wallpaper.terms")
 				else s.description
+			if s.kind == "choice" and s.options then
+				local keywords = { s.description or "" }
+				for _, option in s.options do
+					table.insert(keywords, option.label)
+				end
+				terms = table.concat(keywords, " ")
+			end
 			table.insert(rows, { key = s.id, title = label_of(s), section = s.section, terms = terms })
 		end
 		search.index(page, e.name, ui.t("plugins.settings.terms"), rows)

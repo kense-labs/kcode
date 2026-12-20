@@ -12,6 +12,19 @@ pub fn install(host: &ScriptHost) {
         let local = local.clone();
         async move { invocations(arg, local).await }
     });
+    host.async_action("chat.builtin_skills", move |_arg| async move {
+        builtin_skills().await
+    });
+}
+
+async fn builtin_skills() -> Result<Value, String> {
+    let raw = engine::get().call("ListBuiltinSkills", json!({})).await?;
+    let skills = raw.as_array().cloned().unwrap_or_default();
+    let rows = candidates(&[], &skills);
+    Ok(Value::record([(
+        "rows",
+        Value::List(rows.into_iter().map(row_value).collect::<Vec<_>>().into()),
+    )]))
 }
 
 fn text(value: Option<&Value>) -> String {

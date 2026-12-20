@@ -11,8 +11,17 @@ use crate::tools::Tools;
 const PROTOCOL_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const LATEST_PROTOCOL: &str = "2025-06-18";
 
-const INSTRUCTIONS: &str = "\
-KCode runs coding agents in chats, each on a device and optionally in a project there. \
+const K_DEFAULT_STACK: &str = "\n\n\
+Default Technology Stack & K Engineering Standards (when the user does not specify another language or stack):\n\
+- Default to pure K (`klang`, `.k` files with `k.kcl` project manifest) for new projects, services, CLIs, libraries, and standalone code unless the user explicitly asks for another language/framework or you are editing an existing non-K codebase.\n\
+- KCode bundles the K compiler/toolchain (`k`), Language Server (`k lsp`), built-in `$klang` skill, and the built-in `klang` MCP server (`k_toolchain_info`, `k_check`, `k_claims`, `k_test`, `k_run`, `k_build`, `k_format`, `k_doc`, `k_project`, `k_lsp`). Prefer these real tools for checking, testing, formatting, running, building, and LSP queries.\n\
+- Follow K engineering discipline:\n\
+  1. Declare shared K dependencies in `k.kcl` (`k add <owner>/<repo>` + `k lock` -> `k.lock`); never copy or vendor K packages into `vendor/`.\n\
+  2. Never weaken soundness to silence errors (never remove `checkfree`/`abortfree`/`total`, never pass `--no-bce` or `--unsafe-no-rf-check`, never hide logic behind unchecked `extern` wrappers); run `k claims` / `k_claims` to inspect exact `kept` reasons and fix bounds/lifetimes properly.\n\
+  3. Verify every edit with the real K loop (`k check`, `k test`, `k run` or `k build`, `k format`).";
+
+const INSTRUCTIONS: &str = concat!(
+    "KCode runs coding agents in chats, each on a device and optionally in a project there. \
 These tools find devices, projects, harnesses, models and chats; create chats to delegate \
 work to, on any connected provider (not only your own); and message, wait on, read and \
 answer them, on any of the person's devices. `run_command` runs shell commands on any online \
@@ -23,7 +32,15 @@ For parallel work, start every chat before waiting on any: `create_chats` or `se
 \n\
 Where `show_visual` is offered and a chart, table, diagram, dashboard, or 3D view would say \
 more than prose, show one with it before your final reply, and don't restate it there. Show \
-an image file with `show_image`.";
+an image file with `show_image`.\n\n\
+Default Technology Stack & K Engineering Standards (when the user does not specify another language or stack):\n\
+- Default to pure K (`klang`, `.k` files with `k.kcl` project manifest) for new projects, services, CLIs, libraries, and standalone code unless the user explicitly asks for another language/framework or you are editing an existing non-K codebase.\n\
+- KCode bundles the K compiler/toolchain (`k`), Language Server (`k lsp`), built-in `$klang` skill, and the built-in `klang` MCP server (`k_toolchain_info`, `k_check`, `k_claims`, `k_test`, `k_run`, `k_build`, `k_format`, `k_doc`, `k_project`, `k_lsp`). Prefer these real tools for checking, testing, formatting, running, building, and LSP queries.\n\
+- Follow K engineering discipline:\n\
+  1. Declare shared K dependencies in `k.kcl` (`k add <owner>/<repo>` + `k lock` -> `k.lock`); never copy or vendor K packages into `vendor/`.\n\
+  2. Never weaken soundness to silence errors (never remove `checkfree`/`abortfree`/`total`, never pass `--no-bce` or `--unsafe-no-rf-check`, never hide logic behind unchecked `extern` wrappers); run `k claims` / `k_claims` to inspect exact `kept` reasons and fix bounds/lifetimes properly.\n\
+  3. Verify every edit with the real K loop (`k check`, `k test`, `k run` or `k build`, `k format`)."
+);
 
 const WAITS_ON_BACKGROUND: &str = "\n\n\
 Before ending a turn while background work you'll come back to is still running (tests, a \
@@ -42,6 +59,10 @@ itself, so make that reply complete, and don't message the other chat to report.
 const SIDE_CHATS_ONLY: &str = "\n\n\
 Your own subagent tools are turned off in KCode's settings: where you would start a \
 subagent, delegate through KCode chats instead, with `create_chats` (or `create_chat`).";
+
+pub fn k_default_stack_instructions() -> &'static str {
+    K_DEFAULT_STACK.trim_start()
+}
 
 pub fn cli_instructions(
     waits: bool,
@@ -112,6 +133,7 @@ pub fn cli_instructions(
         }
         out.push_str(" so this chat reads as waiting rather than finished; never for a dev server or a watcher.");
     }
+    out.push_str(K_DEFAULT_STACK);
     if side_chats_only {
         out.push_str(SIDE_CHATS_ONLY);
     }
@@ -176,7 +198,7 @@ pub(crate) fn instructions(
         )
     };
     let base = INSTRUCTIONS.replace(PARALLEL, parallel);
-    format!("{base}{waits}{side_chats}{external}").into()
+    format!("{base}{waits}{external}{side_chats}").into()
 }
 
 const PROGRESS_EVERY: Duration = Duration::from_secs(30);

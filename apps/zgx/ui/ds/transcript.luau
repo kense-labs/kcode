@@ -1061,7 +1061,9 @@ local function blocks_of(list: () -> { Block }, m: Message, now: () -> Message, 
 			min_h = function(): number
 				return if near:get() then 0 else held:get()
 			end,
-			ui.show(near, Blocks {}),
+			ui.show(near, function(): Node
+				return Blocks {}
+			end),
 		}
 	end, {
 		key = function(run: Run): string
@@ -1213,9 +1215,7 @@ local function mark_sent(id: string)
 	if SENT:peek()[id] then
 		return
 	end
-	local all = table.clone(SENT:peek())
-	all[id] = true
-	SENT:set(all)
+	SENT:set_key({ id }, true)
 end
 local shown: (() -> ())? = nil
 local sending: ((push: () -> (), landing: string?) -> ())? = nil

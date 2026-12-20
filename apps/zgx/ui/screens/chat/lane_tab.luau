@@ -608,6 +608,9 @@ local function composer(chat: string, view: any, name: string, focus: State<numb
 			or (focused ~= nil and not focused())
 	end, name)
 	return ds.Composer {
+		history = function()
+			return if editing:get() then nil else chat, view.messages
+		end,
 		dictation = dictation,
 		on_sizes = if dock_target
 			then function(sizes: ds.ComposerSizes)
@@ -627,6 +630,12 @@ local function composer(chat: string, view: any, name: string, focus: State<numb
 		on_remove_cargo = remove_carried,
 		cargo_chip = Carried.chip_spec,
 		drop_overlay = false,
+		goal = function()
+			local s = session:get()
+			return if s then s.thread_goal else nil
+		end,
+		actions_agent = if completions then completions.agent else nil,
+		on_mcp = function() route.settings("mcp") end,
 		on_attach = if split
 			then nil
 			else function()
@@ -708,7 +717,7 @@ local function composer(chat: string, view: any, name: string, focus: State<numb
 			if not s or (s.context_tokens == nil and s.context_window == nil) then
 				return nil
 			end
-			return { tokens = s.context_tokens, window = s.context_window }
+			return { tokens = s.context_tokens, window = s.context_window, breakdown = s.context_breakdown }
 		end,
 		project = project,
 		projects = where.projects,

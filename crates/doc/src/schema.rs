@@ -591,6 +591,28 @@ impl SessionDoc {
         if Importing::here(self) { 0 } else { self.doc.get_pending_txn_len() }
     }
 
+    pub fn thread_goal(&self) -> Option<kcode_proto::ThreadGoal> {
+        let loro::ValueOrContainer::Value(LoroValue::String(value)) =
+            self.doc.get_map("meta").get("threadGoal")?
+        else {
+            return None;
+        };
+        serde_json::from_str(&value).ok()
+    }
+
+    pub fn update_thread_goal(&self, goal: Option<&kcode_proto::ThreadGoal>) -> Result<(), DocError> {
+        if self.thread_goal().as_ref() != goal {
+            let meta = self.doc.get_map("meta");
+            if let Some(goal) = goal {
+                meta.insert("threadGoal", serde_json::to_string(goal)?)?;
+            } else {
+                meta.delete("threadGoal")?;
+            }
+            self.commit();
+        }
+        Ok(())
+    }
+
     pub fn context_usage(&self) -> Option<kcode_proto::ContextUsage> {
         let loro::ValueOrContainer::Value(LoroValue::String(value)) =
             self.doc.get_map("meta").get("contextUsage")?
@@ -605,9 +627,18 @@ impl SessionDoc {
         tokens: Option<u64>,
         window: Option<u64>,
     ) -> Result<(), DocError> {
+        self.update_context_report(kcode_proto::ContextUsage { tokens, window, breakdown: None })
+    }
+
+    pub fn update_context_report(&self, report: kcode_proto::ContextUsage) -> Result<(), DocError> {
+        let kcode_proto::ContextUsage { tokens, window, breakdown } = report;
         let previous = self.context_usage().unwrap_or_default();
         let next = kcode_proto::ContextUsage {
             tokens: tokens.or(previous.tokens),
+            breakdown: match tokens {
+                Some(total) => breakdown.filter(|parts| parts.fits(total)),
+                None => previous.breakdown,
+            },
             window: window.filter(|n| *n > 0).or(previous.window),
         };
         if next != previous {
@@ -3608,8 +3639,16 @@ mod context_usage_tests {
     fn context_snapshot_survives_remote_import_restart_and_rebuild() {
         let host = SessionDoc::init("context-chat").unwrap();
         assert_eq!(host.context_usage(), None);
-        host.update_context_usage(Some(150_000), Some(200_000))
-            .unwrap();
+        let breakdown = kcode_proto::ContextBreakdown { conversation: 150_000, ..Default::default() };
+        host.update_context_report(kcode_proto::ContextUsage {
+            tokens: Some(150_000),
+            window: None,
+            breakdown: Some(breakdown),
+        }).unwrap();
+        host.update_context_usage(None, Some(200_000)).unwrap();
+        assert_eq!(host.context_usage().unwrap().breakdown, Some(breakdown));
+        let rebuilt = crate::rebuild_thin_doc(&host).unwrap().doc;
+        assert_eq!(rebuilt.context_usage(), host.context_usage());
         let replica = SessionDoc::from_doc(LoroDoc::new());
         replica
             .doc()
@@ -3625,6 +3664,7 @@ mod context_usage_tests {
         assert_eq!(
             replica.context_usage(),
             Some(kcode_proto::ContextUsage {
+                breakdown: None,
                 tokens: Some(0),
                 window: Some(200_000)
             })

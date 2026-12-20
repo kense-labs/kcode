@@ -34,7 +34,7 @@ local function wait_ms(app: any, ms: number)
 	settle(app)
 end
 
-test("Activity: Activity lists every chat newest first, no groups, its shelves folded at the foot", function()
+test("Activity: Working precedes Activity, with Archived at the foot", function()
 	local app = open()
 	expect(shows(app, "Activity")).to_be(true)
 	expect(shows(app, "Atlas")).to_be(false)
@@ -46,8 +46,8 @@ test("Activity: Activity lists every chat newest first, no groups, its shelves f
 	expect(shows(app, "Archived 1")).to_be(true)
 	expect(shows(app, "Fix the build")).to_be(false)
 	expect(shows(app, "Old experiment")).to_be(false)
-	expect(top(app, "Working 1") - top(app, "Answer the review") > 200).to_be(true)
-	expect(top(app, "Working 1") < top(app, "Archived 1")).to_be(true)
+	expect(top(app, "Archived 1") - top(app, "Answer the review") > 200).to_be(true)
+	expect(top(app, "Working 1") < top(app, "Activity")).to_be(true)
 end)
 
 test("Activity: a shelf opens from its title and stays open", function()
@@ -84,7 +84,8 @@ test("Activity: a chat waiting on its tests is under way, and Stop waiting bring
 	settle(app)
 	app:click('"Stop waiting"')
 	settle(app)
-	expect(top(app, "Write the docs") < top(app, "Working")).to_be(true)
+	expect(top(app, "Activity") < top(app, "Write the docs")).to_be(true)
+	expect(top(app, "Fix the build") < top(app, "Activity")).to_be(true)
 	expect(top(app, "Working") < top(app, "Fix the build")).to_be(true)
 end)
 

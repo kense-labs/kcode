@@ -11,6 +11,8 @@ pub struct TranscriptUpdate {
     #[serde(flatten)]
     pub frame: TranscriptFrame,
     #[serde(default)]
+    pub thread_goal: Option<kcode_proto::ThreadGoal>,
+    #[serde(default)]
     pub context_usage: Option<kcode_proto::ContextUsage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay_baseline: Option<TranscriptBaseline>,
@@ -950,7 +952,9 @@ mod context_update_tests {
         let value = serde_json::to_value(TranscriptUpdate {
             frame: TranscriptFrame::reset::<SessionMessageEntry>(&[]),
             replay_baseline: Some(TranscriptBaseline::default()),
+            thread_goal: None,
             context_usage: Some(kcode_proto::ContextUsage {
+                breakdown: None,
                 tokens: Some(0),
                 window: Some(200000),
             }),

@@ -178,6 +178,43 @@ mod tests {
     }
 
     #[test]
+    fn desktop_bounded_child_routes() {
+        // Two children, two potential owners per child, one message operation
+        // per child. Enumerate every length-six trace, including repeated binds.
+        for trace in 0..6u32.pow(6) {
+            let mut children = Subagents::new("root".into());
+            let mut owners = [None, None];
+            let mut queues = [Vec::new(), Vec::new()];
+            let mut code = trace;
+            for step in 0..6 {
+                let op = code % 6;
+                code /= 6;
+                let index = (op % 2) as usize;
+                let child = ["a", "b"][index];
+                let out = if op < 2 {
+                    let event = text(&format!("{child}-{step}"));
+                    queues[index].push(event.clone());
+                    children.route(child, vec![event])
+                } else {
+                    let spawn = ["a1", "b1", "a2", "b2"][op as usize - 2];
+                    owners[index].get_or_insert(spawn);
+                    children.bind(child, spawn)
+                };
+                let mut expected = Vec::new();
+                if let Some(owner) = owners[index] {
+                    for event in queues[index].drain(..) {
+                        expected.push(tag(owner, event));
+                    }
+                }
+                assert_eq!(out, expected, "trace {trace} step {step}");
+                let bytes: usize = queues.iter().flatten()
+                    .map(|e| serde_json::to_vec(e).unwrap().len()).sum();
+                assert_eq!(children.pending_bytes, bytes, "trace {trace} step {step}");
+            }
+        }
+    }
+
+    #[test]
     fn binding_is_stable_and_children_are_independent() {
         let mut children = Subagents::new("root".into());
         children.bind("alpha", "spawn-alpha");

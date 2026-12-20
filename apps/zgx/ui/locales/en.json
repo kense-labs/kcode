@@ -660,7 +660,22 @@
         "fixed": "Branch {name}"
       },
       "context": {
-        "heading": "Context window",
+        "heading": "Context usage",
+        "systemPrompt": "System prompt",
+        "toolDefinitions": "Tool definitions",
+        "rules": "Rules",
+        "skills": "Skills",
+        "dynamicTools": "MCP and dynamic tools",
+        "subagents": "Subagent definitions",
+        "summary": "Summarized conversation",
+        "conversation": "Conversation",
+        "cachedInput": "Cached input",
+        "input": "Uncached input",
+        "reasoning": "Reasoning",
+        "output": "Other output",
+        "other": "Unclassified",
+        "no_details": "No verifiable breakdown available",
+        "collapse": "Collapse context usage",
         "percent": "{n}%",
         "of": "{used} / {window} tokens",
         "left": "{n} tokens remaining",
@@ -670,7 +685,44 @@
         "waiting": "Waiting for context usage",
         "unreported": "Context usage not reported by this agent yet"
       },
-      "focus_hint": "{shortcut} to focus"
+      "focus_hint": "{shortcut} to focus",
+      "actions": {
+        "search": "Search actions…",
+        "empty": "No matching actions",
+        "plan": "Plan",
+        "plan_hint": "Create an implementation plan",
+        "goal": "Goal",
+        "goal_hint": "Work toward a persistent goal",
+        "skills": "Commands and skills",
+        "skills_hint": "Browse slash commands",
+        "context": "Context",
+        "context_hint": "Mention files and chats",
+        "files": "Attach",
+        "files_hint": "Choose local files",
+        "mcp": "MCP",
+        "mcp_hint": "Manage servers",
+        "objective": "Describe your goal after /goal.",
+        "attachments": "Send attachments separately from a goal.",
+        "debug": "Debug",
+        "debug_hint": "Find the root cause",
+        "multi": "Multitask",
+        "multi_hint": "Coordinate subagents in parallel",
+        "ask": "Ask",
+        "ask_hint": "Answer without editing files",
+        "budget": "Optional token budget",
+        "invalid": "Enter a positive whole number for the token budget.",
+        "task": "Describe what you want to do."
+      },
+      "goal": {
+        "active": "Active",
+        "paused": "Paused",
+        "blocked": "Blocked",
+        "usageLimited": "Usage limit reached",
+        "budgetLimited": "Budget reached",
+        "complete": "Complete",
+        "budgeted": "{used} / {budget} tokens · {elapsed}",
+        "used": "{used} tokens used · {elapsed}"
+      }
     },
     "markdown": {
       "fit_content": "Fit content",
@@ -1553,6 +1605,175 @@
         "terms": "accessibility permission",
         "description": "Accessibility adds visible and off-screen application text. Screenshots work without it.",
         "allow": "Enable text capture"
+      }
+    },
+    "orchestration": {
+      "title": "Orchestration",
+      "description": "Assign harnesses and models to each billet in the command workflow. Unset nodes automatically pick a working available agent.",
+      "terms": "orchestration workflow command billets military special forces kburn commander assault recon integrator chief of staff intel archivist harness model fallback auto 编排 工作流 指挥官 突击队长 侦察兵 集结官 参谋长 情报专家 记录官",
+      "reset_all": "Reset all",
+      "empty": {
+        "title": "No usable agent is available yet",
+        "body": "Install or sign in to at least one coding agent in Providers so workflow nodes can auto-select a working harness and model.",
+        "action": "Open Providers"
+      },
+      "workflow": {
+        "title": "Tactical command workflow",
+        "description": "Click any special-ops billet to inspect its mission and override its harness or model.",
+        "terms": "workflow graph topology command chain billets O B R M S I D",
+        "hint": "Click a billet to configure"
+      },
+      "summary": {
+        "ready": "{ready}/{total} ready",
+        "fallback": "{count} using fallback",
+        "unavailable": "No agents ready",
+        "counts": "{custom} custom · {auto} auto"
+      },
+      "flow": {
+        "dispatch": "Dispatch · Parallel assault",
+        "converge": "Converge · B + R handoff",
+        "support": "Escalation & field archive lanes"
+      },
+      "tier": {
+        "support": "Special support & archive side-lanes"
+      },
+      "status": {
+        "custom": "Custom",
+        "fallback": "Fallback",
+        "auto": "Auto",
+        "unavailable": "Unavailable"
+      },
+      "policy": {
+        "orchestrate_only": "Command only",
+        "code_ok": "Code ops",
+        "glue_ok": "Merge glue",
+        "docs_ok": "Review & docs",
+        "docs_only": "Docs only"
+      },
+      "role": {
+        "O": {
+          "name": "Task Force Commander",
+          "duty": "Sets mission boundaries, dispatches Assault and Flank Recon lanes, resolves conflicts, and signs off final evidence.",
+          "edge": "Commands B · R"
+        },
+        "B": {
+          "name": "Assault Leader",
+          "duty": "Primary strike lane responsible for core implementation, unit tests, and local verification.",
+          "edge": "← O · ⇢ I"
+        },
+        "R": {
+          "name": "Flank Recon",
+          "duty": "Parallel flank lane handling independent modules, cross-platform work, and side operations.",
+          "edge": "← O · ⇢ I"
+        },
+        "M": {
+          "name": "Tactical Integrator",
+          "duty": "Merges outputs from Assault and Flank Recon, writes integration glue, and enforces verification gates.",
+          "edge": "← B + R"
+        },
+        "S": {
+          "name": "Chief of Staff",
+          "duty": "Conducts after-action review across delivery quality, operational risks, cost, and reusable lessons.",
+          "edge": "← B + R"
+        },
+        "I": {
+          "name": "Tech Intel Specialist",
+          "duty": "Escalation specialist tackling hard bugs, deep root-cause forensics, and high-difficulty technical obstacles.",
+          "edge": "⇠ B · R escalation"
+        },
+        "D": {
+          "name": "Field Archivist",
+          "duty": "Maintains field knowledge, mission goals, decision logs, and wave checklists across operations.",
+          "edge": "Side-lane · O / M / S"
+        }
+      },
+      "inspector": {
+        "title": "Selected node",
+        "description": "Leave a node on Auto to always pick an available working harness and its default model.",
+        "terms": "node binding harness model default fallback override",
+        "reset_node": "Reset to auto",
+        "harness_label": "Harness",
+        "model_label": "Model",
+        "auto_harness": "Auto (working default)",
+        "auto_harness_desc": "Currently selects {harness}",
+        "auto_model": "Auto (default model)",
+        "auto_model_desc": "Currently selects {model}",
+        "model_count": "{count, plural, one {# model} other {# models}}",
+        "harness_fallback": "{configured} is currently unavailable. Falling back to {active}.",
+        "harness_custom": "Pinned to {harness} for this node.",
+        "harness_auto": "Auto-selected from available harnesses: {harness}.",
+        "no_harness": "No available harness found. Configure an agent in Providers.",
+        "model_fallback": "{configured} is not in the current catalog. Falling back to {active}.",
+        "model_custom": "Pinned to {model}.",
+        "model_auto": "Using {harness}'s default model: {model}.",
+        "no_model": "No available model found."
+      },
+      "skills": {
+        "title": "Built-in Kburn skills",
+        "description": "All 12 Kburn engineering skills are bundled directly inside KCode. Click Use to insert a skill into chat, or type $k- in any composer.",
+        "terms": "kburn skills builtin k-init k-goal k-plan k-task k-go k-loop k-yolo k-status k-progress k-review k-wiki k-clean 技能 内置",
+        "use": "Use",
+        "billets": "Billets",
+        "builtin_tag": "Built-in",
+        "phases": {
+          "setup": "Setup & planning",
+          "execute": "Execution & continuous loops",
+          "review": "Sitrep, review & knowledge"
+        },
+        "items": {
+          "k-init": {
+            "title": "Project bootstrap",
+            "summary": "Initialize missing .kstudio engineering files from real repository facts without overwriting existing goals or evidence."
+          },
+          "k-goal": {
+            "title": "Goals & milestones",
+            "summary": "Define, refine, and align measurable campaign goals and acceptance criteria."
+          },
+          "k-plan": {
+            "title": "Wave planning",
+            "summary": "Decompose goals into wave plans, bounded task slices, and role scopes before coding."
+          },
+          "k-task": {
+            "title": "Task ledger",
+            "summary": "Create, update, and track atomic task briefs and ownership across waves."
+          },
+          "k-go": {
+            "title": "Execute wave",
+            "summary": "Dispatch and carry out the current authorized task slice with real verification."
+          },
+          "k-loop": {
+            "title": "Bounded loop",
+            "summary": "Run iterative plan-implement-verify cycles under explicit step budgets and checkpoints."
+          },
+          "k-yolo": {
+            "title": "Autonomous push",
+            "summary": "Drive continuous authorized execution across slices while preserving evidence and stop gates."
+          },
+          "k-status": {
+            "title": "Tactical sitrep",
+            "summary": "Summarize live wave HEAD, STATUS, lineage, blockers, and source-bound evidence."
+          },
+          "k-progress": {
+            "title": "Progress scan",
+            "summary": "Audit whole-project completion percentage across goals, tasks, and verified evidence."
+          },
+          "k-review": {
+            "title": "Evidence review",
+            "summary": "Run structured review checks, verify diffs and test receipts, and surface gaps."
+          },
+          "k-wiki": {
+            "title": "Field wiki",
+            "summary": "Update Chronicle, Decisions, Tasks, and generate the navigable project wiki."
+          },
+          "k-clean": {
+            "title": "Safe cleanup",
+            "summary": "Archive stale wave artifacts and tidy temporary files without losing historical evidence."
+          },
+          "klang": {
+            "title": "K language",
+            "summary": "Write, check, verify claims, and build K programs with the built-in K compiler, LSP, and MCP."
+          }
+        }
       }
     },
     "providers": {
@@ -2997,6 +3218,11 @@
       "waiting_on_chat": "Another chat",
       "stop_delegated": "Stop subagents",
       "stop_delegated_failed": "Couldn't stop the subagents"
+    },
+    "session_tabs": {
+      "close": "Close tab",
+      "open": "Open chats",
+      "chat": "Chat"
     }
   },
   "onboarding": {
@@ -4054,6 +4280,44 @@
       "different_plugin": "The new version is a different plugin.",
       "up_to_date": "It's up to date.",
       "no_source": "Where it came from isn't known any more, so it can't be installed again from there. Remove it, then install it again."
+    },
+    "builtin": {
+      "scenes": {
+        "name": "Parallax scenes",
+        "description": "KCode's member-card scenes behind a new chat, each layer moving with the pointer.",
+        "intro": "KCode's member-card scenes behind a new chat. Use it as the wallpaper here; KCode's effect is drawn over the scene.",
+        "wallpaper": "Wallpaper",
+        "scene": "Scene",
+        "scene_hint": "What a new chat opens on.",
+        "motion": "Motion",
+        "parallax": "Parallax",
+        "parallax_hint": "How far the layers move with the pointer.",
+        "shuffle": "Shuffle",
+        "shuffle_hint": "Another scene each time a new chat opens.",
+        "violet_dusk": "Dusk",
+        "aurora": "Aurora",
+        "blossom": "Blossom",
+        "lighthouse": "Lighthouse",
+        "canyon": "Canyon",
+        "lotus": "Lotus",
+        "icebergs": "Icebergs",
+        "wheat": "Wheat",
+        "volcano": "Volcano",
+        "terraces": "Terraces",
+        "surf": "Surf",
+        "saturnine": "Saturnine",
+        "rooftops": "Rooftops",
+        "station": "Station",
+        "off": "Off",
+        "off_hint": "The scene holds still.",
+        "subtle": "Subtle",
+        "normal": "Normal",
+        "deep": "Deep"
+      },
+      "git": "A chat's changes and history, on the device its checkout is on: stage, discard, commit, push and switch branches, as git does.",
+      "github": "Your sessions' pull requests: each one's state beside its title in the sidebar, and the pull request itself in a chat's panel.",
+      "open_pr_links": "Open pull request links in KCode",
+      "open_pr_hint": "A pull request link in a chat opens here, beside the chat. Off, it opens where your other links do."
     }
   },
   "templates": {

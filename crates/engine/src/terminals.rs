@@ -411,6 +411,14 @@ impl Terminals {
             cmd.env("TERM", "xterm-256color");
             cmd.env("COLORTERM", "truecolor");
             cmd.env("TERM_PROGRAM", "KCode");
+            if let Some(bin_dir) = kcode_harness::kcode_cli_bin_dir() {
+                let has_explicit_path = environment.iter().any(|(k, _)| k == "PATH");
+                if !has_explicit_path {
+                    if let Some(joined) = kcode_harness::composed_child_path(Some(bin_dir.as_os_str())) {
+                        cmd.env("PATH", joined);
+                    }
+                }
+            }
             for (name, value) in environment {
                 cmd.env(name, value);
             }

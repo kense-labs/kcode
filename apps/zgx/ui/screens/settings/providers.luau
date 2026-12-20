@@ -541,7 +541,7 @@ local function more(): Node
 							w_full = true,
 							ui.show(function()
 								return top() ~= a.id
-							end, settings_rule()),
+							end, settings_rule),
 							ds.ProviderCard.InstallRow({ id = a.id, name = a.name, mark = a.mark, icon = a.icon, manual = not a.can_install }, function()
 								return row:get().installing
 							end, function()

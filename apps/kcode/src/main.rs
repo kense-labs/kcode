@@ -12,6 +12,9 @@ fn main() -> anyhow::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("mcp-proxy") {
         return kcode_mcp::proxy::run();
     }
+    if std::env::args().nth(1).as_deref() == Some(kcode_engine::klang_toolchain::KLANG_MCP_SUBCOMMAND) {
+        return kcode_engine::klang_mcp::run_stdio();
+    }
     if let Some(result) = kcode_mcp::cli::try_fast_path() {
         return result;
     }

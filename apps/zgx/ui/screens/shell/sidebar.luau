@@ -18,6 +18,7 @@ local boundary = require("@app/screens/shell/boundary")
 local control = require("@ds/control")
 local locale = require("@ds/locale")
 local ds_session_row = require("@ds/session_row")
+local splits = require("@app/screens/shell/split")
 local activity = require("@app/screens/shell/activity")
 
 export type Props = {
@@ -31,7 +32,7 @@ export type Props = {
 
 local shared = {
 	compact = ui.persist("shell_sidebar_compact", true),
-	organize = ui.persist("shell_sidebar_organize", { "project", "device" } :: any),
+	organize = ui.persist("shell_sidebar_organize", { "project" } :: any),
 	organize_order = ui.persist("shell_sidebar_organize_order", { "project", "device" }),
 	sort = ui.persist("shell_sidebar_sort", "updated"),
 	width = ui.persist("shell_sidebar_width", fit.SIDEBAR_DEFAULT),
@@ -1407,6 +1408,8 @@ M.Sidebar = ui.component(function(props: Props): Node
 		M.card:set(nil)
 	end
 	local card = not props.island and props.card ~= false
+	local pressed_id: string? = nil
+	local previous: splits.Node? = nil
 	local bar = ds.Sidebar {
 		compact = shared.compact,
 		organize = shared.organize :: any,
@@ -1489,6 +1492,15 @@ M.Sidebar = ui.component(function(props: Props): Node
 			else function(c: Card?)
 				M.card:set(c)
 			end,
+		on_session_press = function(id: string, clicks: number)
+			if clicks == 1 then
+				pressed_id = id
+				previous = splits.preview_before(id)
+			elseif clicks == 2 then
+				splits.keep_tab(id, if pressed_id == id then previous else nil)
+				pressed_id, previous = nil, nil
+			end
+		end,
 		on_rename = function(id: string, title: string)
 			sessions.rename(id, string.sub(title, 1, 200))
 		end,

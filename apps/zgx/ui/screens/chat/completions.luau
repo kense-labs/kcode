@@ -152,6 +152,9 @@ function M.bind(b: Bind): { [string]: any }
 		local slash = table.clone(given["/"] or {})
 		local taken: { [string]: boolean } = {}
 		for _, c in slash do
+			if c.value == "goal" and b.agent() == "codex" then
+				c.detail = locale.s("ds.composer.actions.goal_hint")
+			end
 			taken[c.value] = true
 		end
 		if not prefs.completion(b.agent()).separate then
@@ -253,6 +256,7 @@ function M.bind(b: Bind): { [string]: any }
 		table.insert(sections, { id = s.id, label = ui.t(s.key) })
 	end
 	return {
+		agent = b.agent,
 		lists = lists,
 		sections = { ["@"] = sections },
 		on_mention = function(item: any, trigger: string, token: string)

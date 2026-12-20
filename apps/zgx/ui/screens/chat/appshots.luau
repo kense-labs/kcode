@@ -42,7 +42,7 @@ function M.chip(shot: any, id: string): any
 		id = id,
 		kind = "appshot",
 		name = if shot.title and shot.title ~= "" then shot.title else shot.app,
-		meta = `{shot.app} · Appshot`,
+		meta = ui.t("ds.user_message.appshot", { app = shot.app }):get(),
 		src = shot.path,
 		path = shot.path,
 		icon = shot.icon,

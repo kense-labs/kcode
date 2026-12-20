@@ -9,6 +9,7 @@ local TextField = require("@self/text_field")
 local ContextMenu = require("@self/context_menu")
 
 local Folds = require("@self/code_folds")
+local Minimap = require("@self/code_minimap")
 local View = require("@self/code_view")
 local Syntax = require("@self/syntax")
 local Inline = require("@self/inline_block")
@@ -2663,6 +2664,12 @@ return ui.component(function(props: Props): Node
 		})
 	end
 
+	local map_visible = ui.use_state(false)
+	-- CodeView replaces its break table on each layout, including folds.
+	local layout = ui.computed(function()
+		placed:get()
+		return view.breaks
+	end)
 	local function scroll_view(): Node
 		return ui.scroll {
 			ref = scroller,
@@ -3132,7 +3139,31 @@ return ui.component(function(props: Props): Node
 				grow = 1,
 				w_full = true,
 				h = 0,
-				scroll_view(),
+				ui.row {
+					w_full = true, h_full = true,
+					on_resize = function(size)
+						map_visible:set(size.w >= 480)
+					end,
+					ui.div { w = 0, grow = 1, h_full = true, scroll_view() },
+					ui.show(map_visible, Minimap {
+						view = view,
+						language = language,
+						revision = revision,
+						layout = function()
+							layout:get()
+						end,
+						offset = offset,
+						line = LINE,
+						tail = TAIL,
+						height = function(): number
+							return room:get().h
+						end,
+						scroll = function(y: number)
+							holding = nil
+							offset:set(y)
+						end,
+					}),
+				},
 			},
 			if show_status then status_bar else nil,
 		}

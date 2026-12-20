@@ -8,7 +8,7 @@ local locale = require("@ds/locale")
 local M = {}
 
 M.ID = "about"
-M.TITLE = "About"
+M.TITLE = "About & updates"
 
 search.index(M.ID, ui.t("settings.about.title"), ui.t("settings.about.terms"), {
 	{ key = "version", title = ui.t("settings.about.version.label"), terms = ui.t("settings.about.version.terms") },

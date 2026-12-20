@@ -773,6 +773,11 @@ impl Harness for CodexHarness {
                 input_hint: None,
             },
             SlashCommand {
+                name: "goal".into(),
+                description: "Set a persistent goal for this Codex thread".into(),
+                input_hint: Some("objective".into()),
+            },
+            SlashCommand {
                 name: "review".into(),
                 description: "Review uncommitted changes, or supply review instructions".into(),
                 input_hint: Some("optional instructions".into()),
@@ -1254,6 +1259,52 @@ fn prompt_input(text: &str) -> Value {
     Value::Array(input)
 }
 
+// These are turn-scoped composer actions, not persistent changes to access settings.
+fn composer_action(text: &str) -> Option<(&str, &str)> {
+    kcode_proto::invocation::leading_command(text)
+        .filter(|(name, _)| matches!(*name, "ask" | "debug" | "multi"))
+}
+
+fn is_composer_action(raw: &str) -> bool {
+    composer_action(&kcode_proto::invocation::invocation_prompt(raw)).is_some()
+}
+
+// Classify the same decoded input that is sent to Codex. In particular a
+// command chip is represented by an invocation link in the draft.
+fn turn_input(text: &str) -> (Value, bool) {
+    let mut input = prompt_input(text);
+    let action = composer_action(input[0]["text"].as_str().unwrap_or_default());
+    let ask = matches!(action, Some(("ask", _)));
+    if let Some((mode, task)) = action {
+        let instruction = match mode {
+            "ask" => "Answer the question using read-only investigation. Do not edit files, perform mutations, or use tools with side effects.",
+            "debug" => "Investigate the root cause. Reproduce the problem if safe, trace the failure, test hypotheses, and explain the evidence and a verified fix.",
+            _ => "The user explicitly requests multiple agents. Split independent work across available subagents in parallel, coordinate their scopes, then verify and integrate the results. If unavailable, say so.",
+        };
+        input[0]["text"] = json!(format!("{instruction}\n\n{task}"));
+    }
+    (input, ask)
+}
+
+fn goal_params(thread_id: &str, args: &str) -> Result<Value, HarnessError> {
+    let mut params = json!({"threadId": thread_id});
+    let objective = if args.split_whitespace().next() == Some("--budget") {
+        let (number, objective) = args["--budget".len()..].trim_start()
+            .split_once(char::is_whitespace).unwrap_or(("", ""));
+        let budget = number.parse::<i64>().ok().filter(|v| *v > 0)
+            .ok_or_else(|| HarnessError::Protocol("Usage: /goal --budget <positive integer> <objective>".into()))?;
+        params["tokenBudget"] = json!(budget);
+        objective.trim()
+    } else {
+        args
+    };
+    if objective.is_empty() {
+        return Err(HarnessError::Protocol("/goal requires an objective".into()));
+    }
+    params["objective"] = json!(objective);
+    Ok(params)
+}
+
 fn command_request(
     text: &str,
     thread_id: &str,
@@ -1262,7 +1313,7 @@ fn command_request(
     let Some((name, args)) = kcode_proto::invocation::leading_command(&decoded) else {
         return Ok(None);
     };
-    if matches!(name, "compact" | "review")
+    if matches!(name, "compact" | "goal" | "review")
         && kcode_proto::invocation::invocation_links(text)
             .iter()
             .any(|(_, invocation)| {
@@ -1284,6 +1335,11 @@ fn command_request(
         "compact" => Err(HarnessError::Protocol(
             "/compact takes no arguments; send other text separately".into(),
         )),
+        // Codex starts the turn itself and announces its ID via turn/started.
+        "goal" => Ok(Some((
+            "thread/goal/set",
+            goal_params(thread_id, args)?,
+        ))),
         "review" => Ok(Some((
             "review/start",
             json!({
@@ -1296,7 +1352,7 @@ fn command_request(
         | "diff" | "mention" | "mcp" | "skills" | "plan" | "fast" | "logout" | "quit" | "exit"
         | "init" | "rename" | "feedback" | "ps" | "stop" | "clean" | "archive" | "delete" => {
             Err(HarnessError::Protocol(format!(
-                "/{name} is not mapped in KCode's Codex integration. Available commands: /compact and /review."
+                "/{name} is not mapped in KCode's Codex integration. Available commands: /compact, /goal and /review."
             )))
         }
         _ => Ok(None),
@@ -1686,11 +1742,12 @@ async fn run_session(session: Session) {
     let mut turn_params = |live: &RunRequest, text: &str| -> Value {
         let mut p = serde_json::Map::new();
         p.insert("threadId".into(), Value::String(thread_id.clone()));
-        p.insert("input".into(), prompt_input(text));
-        let (approval_policy, sandbox) = permissions(run_access(live), title_only);
+        let (input, ask) = turn_input(text);
+        p.insert("input".into(), input);
+        let (approval_policy, sandbox) = permissions(run_access(live), title_only || ask);
         p.insert("approvalPolicy".into(), approval_policy.into());
         p.insert("sandboxPolicy".into(), sandbox_policy_value(sandbox));
-        if let Some(reviewer) = reviewer(live) {
+        if !ask && let Some(reviewer) = reviewer(live) {
             p.insert("approvalsReviewer".into(), reviewer.into());
         }
         p.insert("summary".into(), "auto".into());
@@ -1797,7 +1854,8 @@ async fn run_session(session: Session) {
     let mut interrupt_sent = false;
     let mut stopping = false;
     let mut done_current = idle;
-    let mut current_native = command_request(&request.prompt, &thread_id)
+    let mut current_native = is_composer_action(&request.prompt)
+        || command_request(&request.prompt, &thread_id)
         .ok()
         .flatten()
         .is_some();
@@ -1997,6 +2055,19 @@ async fn run_session(session: Session) {
                         }
                     }
 
+                    "thread/goal/updated" | "thread/goal/cleared" if params["threadId"] == thread_id => {
+                        let goal = if method == "thread/goal/cleared" {
+                            None
+                        } else {
+                            let Ok(snapshot) = serde_json::from_value(params["goal"].clone()) else {
+                                continue;
+                            };
+                            Some(snapshot)
+                        };
+                        if !send(&event_tx, AgentEvent::GoalReport { goal }).await {
+                            break 'main;
+                        }
+                    }
                     "thread/tokenUsage/updated" => {
                         if let Some(usage) = normalize::context_usage_event(&params)
                             && !send(&event_tx, usage).await { break 'main; }
@@ -2091,7 +2162,7 @@ async fn run_session(session: Session) {
                             if let Some(next) = config {
                                 live = *next;
                             }
-                            current_native = command_request(&text, &thread_id).ok().flatten().is_some();
+                            current_native = is_composer_action(&text) || command_request(&text, &thread_id).ok().flatten().is_some();
                             if !steer_as_new_turn(
                                 &client,
                                 turn_params(&live, &text),
@@ -2270,6 +2341,7 @@ async fn run_session(session: Session) {
                     if !done_current
                         && (!queued_steers.is_empty()
                             || current_native
+                            || is_composer_action(&text)
                             || msg.config.is_some()
                             || !matches!(command_request(&text, &thread_id), Ok(None)))
                     {
@@ -2294,21 +2366,14 @@ async fn run_session(session: Session) {
                                     target: "kcode_harness::codex",
                                     "turn/steer rejected (queued as next turn): {e}"
                                 );
-                                if router.active.as_deref() == Some(expected.as_str())
-                                    && !router.is_completed(&expected)
-                                {
-                                    queued_steers.push_back((text, None));
-                                } else {
-                                    current_native = command_request(&text, &thread_id).ok().flatten().is_some();
-                                    if !steer_as_new_turn(
-                                        &client, turn_params(&live, &text), &mut router, &event_tx,
-                                        &mut assistant_message_id, &mut done_current,
-                                    ).await { break 'main; }
-                                }
+                                // This task owns the router. Notifications are processed
+                                // after the request returns, so the active turn cannot
+                                // change during the await. Drain on its completion.
+                                queued_steers.push_back((text, None));
                             }
                         }
                     } else {
-                        current_native = command_request(&text, &thread_id).ok().flatten().is_some();
+                        current_native = is_composer_action(&text) || command_request(&text, &thread_id).ok().flatten().is_some();
                         if !steer_as_new_turn(
                             &client, turn_params(&live, &text), &mut router, &event_tx,
                             &mut assistant_message_id, &mut done_current,
@@ -2917,6 +2982,40 @@ use crate::{Signal, send_signal, shutdown_child};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encoded_and_literal_commands_have_the_same_mode_and_restrictions() {
+        use kcode_proto::invocation::Invocation;
+        for name in ["ask", "debug", "multi", "askmore", "goal", "review"] {
+            let chip = Invocation::Command { name: name.into() }.link();
+            for indent in ["", " ", "   ", "    ", "\t", "body ", "\n  "] {
+                let starts_command = matches!(indent, "" | " " | "   " | "\n  ");
+                for suffix in ["", " explain", "\n任务"] {
+                    let literal = format!("{indent}/{name}{suffix}");
+                    let encoded = format!("{indent}{chip}{suffix}");
+                    let expected = starts_command && matches!(name, "ask" | "debug" | "multi");
+                    for prompt in [&literal, &encoded] {
+                        assert_eq!(is_composer_action(prompt), expected, "{prompt}");
+                        let (input, ask) = turn_input(prompt);
+                        assert_eq!(ask, starts_command && name == "ask", "{prompt}");
+                        assert_eq!(input[0]["text"].as_str().unwrap().contains("read-only investigation"), ask);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn composer_modes_and_goal_budgets_are_explicit() {
+        assert_eq!(goal_params("t", "--budget 123 verify build").unwrap(),
+            json!({"threadId": "t", "objective": "verify build", "tokenBudget": 123}));
+        for args in ["", "--budget", "--budget 0 no", "--budget 5", "--budget 1.2 no"] {
+            assert!(goal_params("t", args).is_err());
+        }
+        assert_eq!(turn_input("discuss /ask").0, prompt_input("discuss /ask"));
+        assert!(turn_input("/multi verify").0[0]["text"].as_str().unwrap().contains("subagents"));
+        assert!(turn_input("/debug verify").0[0]["text"].as_str().unwrap().contains("root cause"));
+    }
 
     #[test]
     fn a_steer_stays_in_the_turn() {

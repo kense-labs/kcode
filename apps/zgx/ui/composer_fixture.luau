@@ -5,6 +5,16 @@ local Cargo = require("@ds/composer_cargo")
 local Ask = require("@ds/composer_ask")
 ds.setup()
 
+local history = ui.state("test_history", {} :: { any })
+local chat = ui.state("test_history_chat", "a")
+local agent = ui.state("test_actions_agent", "codex")
+local goal = ui.state("test_thread_goal", nil :: any)
+ui.command {
+	id = "test_actions_chinese",
+	title = "Chinese composer",
+	run = function() ui.locale:set("zh-Hans") end,
+}
+
 local HARNESSES: { ds.Harness } = { { id = "claude", label = "Claude", mark = "claude" } }
 local MODELS: { ds.Model } = { { value = "sonnet", label = "Sonnet", harness = "claude" } }
 local PROJECTS: { Composer.Project } = {
@@ -19,6 +29,10 @@ return ui.column {
 	p = "$space.4",
 	justify = "end",
 	ds.Composer {
+		history = function() return chat:get(), history end,
+		goal = function() return goal:get() end,
+		actions_agent = function() return agent:get() end,
+		plan = ui.state("test_composer_plan", false),
 		value = ui.state("test_composer_draft", ""),
 		model = ui.state("test_composer_model", "sonnet" :: string?),
 		effort = ui.state("test_composer_effort", "medium" :: string?),

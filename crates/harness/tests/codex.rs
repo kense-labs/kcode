@@ -1776,7 +1776,7 @@ async fn skills_are_not_advertised_as_commands() {
             .iter()
             .map(|c| c.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["compact", "review"]
+        vec!["compact", "goal", "review"]
     );
     let cwd = tempfile::tempdir().unwrap();
     let skills = h
@@ -1796,7 +1796,7 @@ async fn skills_are_not_advertised_as_commands() {
             .iter()
             .map(|c| c.name.as_str())
             .collect::<Vec<_>>(),
-        vec!["compact", "review"]
+        vec!["compact", "goal", "review"]
     );
 }
 
@@ -1984,6 +1984,55 @@ async fn real_image_generation_smoke() {
 }
 
 #[tokio::test]
+async fn ask_overrides_full_access_for_one_turn() {
+    let link = kcode_proto::invocation::Invocation::Command { name: "ask".into() }.link();
+    for prefix in ["/ask", &link] {
+        let (ctl, _, _) = controls("Yes");
+        let mut req = request(&format!("{prefix} scenario:ask-read-only"));
+        req.access = kcode_proto::AccessMode::FullAccess;
+        let events = run_to_end(&harness(), req, ctl).await;
+        assert!(events.iter().any(|e| matches!(e, AgentEvent::Done { status: DoneStatus::Completed, .. })), "{prefix}: {events:?}");
+    }
+}
+
+#[tokio::test]
+async fn closing_a_backpressured_goal_stream_releases_the_execution_lease() {
+    let gate = Arc::new(tokio::sync::RwLock::new(()));
+    let (mut ctl, _steer, _token) = controls("Yes");
+    ctl.execution_lease = Some(Arc::new(gate.clone().read_owned().await));
+    let mut stream = harness()
+        .run(request("/goal backpressure"), ctl)
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !matches!(stream.next().await.unwrap().unwrap(), AgentEvent::GoalReport { .. }) {}
+    }).await.unwrap();
+    // Stop consuming while the child produces more than the 256-slot event queue.
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert!(gate.try_write().is_err());
+    drop(stream);
+    let _writer = tokio::time::timeout(Duration::from_secs(5), gate.write_owned())
+        .await
+        .expect("closing the consumer must unblock the goal sender and reap the child");
+}
+
+#[tokio::test]
+async fn goal_updates_are_scoped_to_the_parent_thread() {
+    let (ctl, _, _) = controls("Yes");
+    let events = run_to_end(&harness(), request("/goal --budget 300 verify build"), ctl).await;
+    let goals: Vec<_> = events.iter().filter_map(|event| match event {
+        AgentEvent::GoalReport { goal } => Some(goal.as_ref()),
+        _ => None,
+    }).collect();
+    let [Some(goal), None] = goals.as_slice() else {
+        panic!("expected a valid update then a clear, got {goals:?}");
+    };
+    assert_eq!(goal.token_budget, Some(300));
+    assert_eq!(goal.tokens_used, 120);
+    assert_eq!(goal.time_used_seconds, 8);
+}
+
+#[tokio::test]
 async fn native_commands_use_rpc_operations_and_render_results() {
     let selected_review = kcode_proto::invocation::Invocation::Command {
         name: "review".into(),
@@ -1991,6 +2040,7 @@ async fn native_commands_use_rpc_operations_and_render_results() {
     .link();
     for (prompt, resume, expected) in [
         ("/compact", true, "Context compacted."),
+        ("/goal verify build", false, "Goal fixture result"),
         ("/review", true, "Review fixture result"),
         (
             "/review check error handling",
@@ -2841,4 +2891,35 @@ async fn a_discarded_warm_start_is_ended() {
     warm_until("the warm launch", || launches(log.path()).len() == 1).await;
     harness.discard_warm("chat-y#1").await;
     assert!(!warm_alive(launches(log.path())[0]));
+}
+
+#[tokio::test]
+#[ignore = "requires an installed Codex app-server with thread goals"]
+async fn live_goal_report_from_isolated_codex() {
+    // Goal registration and its first notification are local. No model call is needed.
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("config.toml"),
+        "openai_base_url = \"http://127.0.0.1:1/v1\"\n",
+    ).unwrap();
+    let mut req = request("/goal --budget 25000 check files");
+    req.cwd = home.path().display().to_string();
+    req.env.insert("CODEX_HOME".into(), req.cwd.clone());
+    let (ctl, _steer, stop) = controls("Yes");
+    let mut stream = CodexHarness::new().run(req, ctl).await.unwrap();
+    let goal = tokio::time::timeout(Duration::from_secs(20), async {
+        while let Some(event) = stream.next().await {
+            match event.unwrap() {
+                AgentEvent::GoalReport { goal: Some(goal) } => return goal,
+                AgentEvent::Done { error, .. } => panic!("before goal notification: {error:?}"),
+                _ => {}
+            }
+        }
+        panic!("no goal notification")
+    }).await.unwrap();
+    stop.cancel();
+    assert_eq!(goal.objective, "check files");
+    assert_eq!(goal.status, "active");
+    assert_eq!(goal.token_budget, Some(25000));
+    assert_eq!(goal.tokens_used, 0);
 }

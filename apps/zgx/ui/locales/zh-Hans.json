@@ -252,7 +252,7 @@
         "title": "{name} 不是文本",
         "body_size": "这是一个 {size} 的二进制文件，无法在此读取。",
         "body": "这是一个二进制文件，无法在此读取。",
-        "open_default": "在默认 App 中打开"
+        "open_default": "在默认应用中打开"
       },
       "large": {
         "title": "{name} 太大，无法在此显示",
@@ -660,17 +660,69 @@
         "fixed": "分支 {name}"
       },
       "context": {
-        "heading": "上下文窗口",
+        "heading": "上下文用量",
+        "systemPrompt": "系统提示词",
+        "toolDefinitions": "工具定义",
+        "rules": "规则",
+        "skills": "技能",
+        "dynamicTools": "MCP 和动态工具",
+        "subagents": "子智能体定义",
+        "summary": "已总结的对话",
+        "conversation": "对话",
+        "cachedInput": "缓存输入",
+        "input": "未缓存输入",
+        "reasoning": "推理",
+        "output": "其他输出",
+        "other": "未分类",
+        "no_details": "暂无可核对的分类明细",
+        "collapse": "收起上下文用量",
         "percent": "{n}%",
-        "of": "{used} / {window} tokens",
-        "left": "剩余 {n} tokens",
-        "used_only": "已用 {n} tokens",
+        "of": "{used} / {window} 个词元",
+        "left": "剩余 {n} 个词元",
+        "used_only": "已用 {n} 个词元",
         "no_limit": "未报告上下文上限",
-        "capacity": "容量 {n} tokens",
+        "capacity": "容量 {n} 个词元",
         "waiting": "正在等待上下文用量",
         "unreported": "此智能体尚未报告上下文用量"
       },
-      "focus_hint": "{shortcut} 聚焦"
+      "focus_hint": "{shortcut} 聚焦",
+      "actions": {
+        "search": "搜索模式和操作…",
+        "empty": "没有匹配的操作",
+        "plan": "计划",
+        "plan_hint": "生成实现计划",
+        "goal": "目标",
+        "goal_hint": "持续执行，直到达成目标",
+        "skills": "命令与技能",
+        "skills_hint": "浏览可用命令和技能",
+        "context": "上下文",
+        "context_hint": "引用文件和对话",
+        "files": "附加",
+        "files_hint": "选择本地文件",
+        "mcp": "MCP",
+        "mcp_hint": "管理服务器",
+        "objective": "请在 /goal 后输入目标。",
+        "attachments": "请将附件和目标分开发送。",
+        "debug": "调试",
+        "debug_hint": "找出问题的根本原因",
+        "multi": "多任务",
+        "multi_hint": "并行编排多个子智能体",
+        "ask": "询问",
+        "ask_hint": "回答问题，不进行编辑",
+        "budget": "词元预算（可选）",
+        "invalid": "词元预算必须为正整数。",
+        "task": "请先输入任务内容。"
+      },
+      "goal": {
+        "active": "进行中",
+        "paused": "已暂停",
+        "blocked": "受阻",
+        "usageLimited": "用量已达上限",
+        "budgetLimited": "预算已用尽",
+        "complete": "已完成",
+        "budgeted": "已用 {used} / {budget} 个词元 · {elapsed}",
+        "used": "已用 {used} 个词元 · {elapsed}"
+      }
     },
     "markdown": {
       "fit_content": "适合内容",
@@ -784,8 +836,8 @@
     },
     "user_message": {
       "open_named": "打开 {name}",
-      "appshot_label": "{app} Appshot：{title}",
-      "appshot": "{app} · Appshot",
+      "appshot_label": "{app} 应用截图：{title}",
+      "appshot": "{app} · 应用截图",
       "you": "你",
       "collapse": "收起消息",
       "expand": "展开消息",
@@ -953,7 +1005,7 @@
       "use_reset": "使用一次重置",
       "connect": "连接 {name} 账户",
       "add_account": "添加账户",
-      "how_it_signs_in": "在 Cloud 上如何登录",
+      "how_it_signs_in": "云端登录方式",
       "signing_in_to": "正在登录 {name}",
       "signing_in_hint": "等待你在浏览器中完成操作。切换账户前不会更改任何内容。",
       "signing_in": "正在登录",
@@ -1022,14 +1074,14 @@
       "key_provider": "提供方",
       "key_body": "{agent} 会用这个密钥调用 {name} 的模型。",
       "key_field": "API 密钥",
+      "key_base_url": "基础网址（可选）",
       "key_kept": "保存在此电脑上 {agent} 的设置中。",
       "key_name_label": "名称",
       "key_name_placeholder": "工作、个人…",
       "rename": "重命名",
       "rename_title": "重命名 API 密钥",
       "rename_hint": "留空则使用默认名称。",
-      "key_name_optional": "名称（可选）",
-      "key_base_url": "Base URL（可选）"
+      "key_name_optional": "名称（可选）"
     },
     "command_palette": {
       "scope": {
@@ -1232,7 +1284,7 @@
       "commit_credit": {
         "label": "在提交中注明 KCode",
         "terms": "共同作者 署名 机器人 提交消息 co-author coauthor attribution bot commit message",
-        "cloud": "Cloud 始终启用",
+        "cloud": "云端始终启用",
         "on": "智能体的提交会将 KCode 添加为共同作者"
       },
       "keep_running": {
@@ -1493,20 +1545,20 @@
       "recording": "按 Esc 取消。",
       "taken": "{keys} 已分配给“{name}”。",
       "appshot": {
-        "section": "Appshots",
-        "label": "捕获 Appshot",
+        "section": "应用截图",
+        "label": "截取应用画面",
         "terms": "快捷键 截图 捕获 shortcut hotkey screenshot capture",
-        "description": "其他 App 位于前台时也可使用。在 Appshots 中更改。",
+        "description": "其他应用位于前台时也可使用。在“应用截图”中更改。",
         "change": "更改"
       }
     },
     "appshots": {
-      "title": "Appshots",
-      "terms": "截取 截图 窗口 应用 快捷键 capture screenshot window app shortcut",
+      "title": "应用截图",
+      "terms": "截取 截图 窗口 应用 快捷键 appshots capture screenshot window app shortcut",
       "description": "逐项设置权限。屏幕录制用于截取窗口；辅助功能可选，用于添加屏幕外的应用文本。",
       "capture_section": "截取",
       "permissions": "权限",
-      "permissions_description": "macOS 会向打开 KCode 的 App 请求这些权限：可能是 KCode 本身，也可能是启动它的终端或编辑器。请在“系统设置”→“隐私与安全性”中为该 App 授权，然后退出并重新打开一次。",
+      "permissions_description": "macOS 会向启动 KCode 的应用请求这些权限：可能是 KCode 本身，也可能是启动它的终端或编辑器。请在“系统设置”→“隐私与安全性”中为该应用授权，然后退出并重新打开一次。",
       "ready": "已就绪",
       "required": "必需",
       "set_up": "设置",
@@ -1517,14 +1569,14 @@
       "changed": "更改了权限？返回 KCode 后再次检查。",
       "check_again": "再次检查",
       "enabled": {
-        "label": "截取 Appshots",
+        "label": "启用应用截图",
         "terms": "截图 窗口 screenshot window",
         "description": "截取的内容会设为待提交，供查看，绝不会自动发送。"
       },
       "sound": {
         "label": "截取声音",
         "terms": "提示音 chime",
-        "description": "Appshot 准备就绪时播放声音。"
+        "description": "应用截图准备就绪时播放声音。"
       },
       "shortcut": {
         "label": "全局快捷键",
@@ -1535,7 +1587,7 @@
       "destination": {
         "label": "目标位置",
         "terms": "会话 输入框 session composer",
-        "last_description": "使用已打开的会话，或返回上次用于 Appshot 的会话。",
+        "last_description": "使用已打开的会话，或返回上次用于应用截图的会话。",
         "new_description": "在新会话的输入框中将截取内容设为待提交，保留现有草稿。",
         "automatic_description": "使用已打开的会话；没有打开的会话时使用新会话输入框。",
         "automatic": "自动",
@@ -1553,6 +1605,175 @@
         "terms": "辅助功能 权限 accessibility permission",
         "description": "辅助功能可添加可见及屏幕外的应用文本。不启用也可以截图。",
         "allow": "启用文本截取"
+      }
+    },
+    "orchestration": {
+      "title": "编排",
+      "description": "为军事指挥工作流的每个席位指定执行代理（Harness）和模型；未设置的节点将自动选用当前可用的默认代理。",
+      "terms": "编排 工作流 军事 特种部队 行动指挥官 突击队长 翼侧侦察兵 战术集结官 作战参谋长 情报技术专家 战地记录官 代理 模型 自动 回退 orchestration workflow command billets kburn harness model",
+      "reset_all": "全部恢复默认",
+      "empty": {
+        "title": "当前没有可用的执行代理",
+        "body": "请先在「提供方」中安装或登录至少一个智能体，工作流节点才能自动选择可用的 Harness 与模型。",
+        "action": "打开提供方"
+      },
+      "workflow": {
+        "title": "特种作战指挥流",
+        "description": "点击任意军职席位查看作战职责，并自定义该节点使用的 Harness 或模型。",
+        "terms": "工作流 拓扑 指挥链 席位 特种部队 O B R M S I D workflow topology",
+        "hint": "点击席位配置代理"
+      },
+      "summary": {
+        "ready": "{ready}/{total} 已就绪",
+        "fallback": "{count} 个节点已回退",
+        "unavailable": "暂无可用代理",
+        "counts": "{custom} 项自定义 · {auto} 项自动"
+      },
+      "flow": {
+        "dispatch": "战术派单 · 并行突击",
+        "converge": "战果汇合 · 验收复盘",
+        "support": "支援升级与战地归档支路"
+      },
+      "tier": {
+        "support": "特勤支援与战地归档支路"
+      },
+      "status": {
+        "custom": "自定义",
+        "fallback": "已回退",
+        "auto": "自动",
+        "unavailable": "不可用"
+      },
+      "policy": {
+        "orchestrate_only": "仅指挥",
+        "code_ok": "可写代码",
+        "glue_ok": "仅集成",
+        "docs_ok": "复盘与文档",
+        "docs_only": "仅文档"
+      },
+      "role": {
+        "O": {
+          "name": "行动指挥官",
+          "duty": "负责作战定界、向突击队长与翼侧侦察兵派单、裁决冲突并验收最终交付证据。",
+          "edge": "统筹 B · R"
+        },
+        "B": {
+          "name": "突击队长",
+          "duty": "主力突破席位，负责核心代码攻坚、测试编写与本地实测验证。",
+          "edge": "← O · ⇢ I"
+        },
+        "R": {
+          "name": "翼侧侦察兵",
+          "duty": "侧翼并行席位，负责独立模块推进、跨平台适配与并行支线突破。",
+          "edge": "← O · ⇢ I"
+        },
+        "M": {
+          "name": "战术集结官",
+          "duty": "负责汇合突击与侧翼战果、编写集成胶水代码并把守验证门禁。",
+          "edge": "← B + R"
+        },
+        "S": {
+          "name": "作战参谋长",
+          "duty": "负责战后复盘，审视交付质量、作战风险、算力成本与可沉淀经验。",
+          "edge": "← B + R"
+        },
+        "I": {
+          "name": "情报技术专家",
+          "duty": "特勤升级席位，承接突击与侧翼上报的疑难故障、深层根因定位与技术排雷。",
+          "edge": "⇠ B · R 升级支援"
+        },
+        "D": {
+          "name": "战地记录官",
+          "duty": "贯穿全行动维护战地知识库、阶段目标、关键决策记录与任务清单。",
+          "edge": "旁路 · O / M / S"
+        }
+      },
+      "inspector": {
+        "title": "选中节点配置",
+        "description": "保持「自动」时，将始终从当前可用的代理中选取一个能用的 Harness 及其默认模型。",
+        "terms": "节点 绑定 代理 模型 默认 自动 回退 node binding harness model",
+        "reset_node": "恢复自动",
+        "harness_label": "Harness",
+        "model_label": "模型",
+        "auto_harness": "自动（选用可用默认）",
+        "auto_harness_desc": "当前自动选择：{harness}",
+        "auto_model": "自动（默认模型）",
+        "auto_model_desc": "当前自动选择：{model}",
+        "model_count": "{count} 个模型",
+        "harness_fallback": "已配置的 {configured} 当前不可用，已临时回退至 {active}。",
+        "harness_custom": "已为该节点固定使用 {harness}。",
+        "harness_auto": "已从当前可用代理中自动选择：{harness}。",
+        "no_harness": "未检测到可用代理，请先前往「提供方」完成安装或登录。",
+        "model_fallback": "已配置的模型 {configured} 不在当前目录中，已回退至 {active}。",
+        "model_custom": "已固定使用模型：{model}。",
+        "model_auto": "使用 {harness} 的默认模型：{model}。",
+        "no_model": "未检测到可用模型。"
+      },
+      "skills": {
+        "title": "内置 Kburn 作战技能",
+        "description": "全部 12 项 Kburn 工程技能已直接内置于 KCode，无需手动安装。点击「使用」即可插入当前对话，也可在任意输入框输入 $k- 主动调用。",
+        "terms": "kburn 技能 内置 k-init k-goal k-plan k-task k-go k-loop k-yolo k-status k-progress k-review k-wiki k-clean skills builtin",
+        "use": "使用",
+        "billets": "对应席位",
+        "builtin_tag": "内置",
+        "phases": {
+          "setup": "建制与规划",
+          "execute": "执行与持续推进",
+          "review": "态势、验收与归档"
+        },
+        "items": {
+          "k-init": {
+            "title": "项目建制初始化",
+            "summary": "基于真实仓库现状补齐缺失的 .kstudio 工程目录，不覆盖已有目标与证据。"
+          },
+          "k-goal": {
+            "title": "目标与里程碑",
+            "summary": "梳理并确认可验证的阶段目标、边界约束与验收标准。"
+          },
+          "k-plan": {
+            "title": "波次作战规划",
+            "summary": "将目标拆解为波次计划、并行切片与各席位职责边界。"
+          },
+          "k-task": {
+            "title": "任务清单管理",
+            "summary": "创建、维护并追踪原子任务单与席位归属。"
+          },
+          "k-go": {
+            "title": "执行当前切片",
+            "summary": "按当前授权波次推进代码实现并补齐真实本地验证。"
+          },
+          "k-loop": {
+            "title": "受控闭环迭代",
+            "summary": "在显式步数预算与检查点约束下持续执行规划—实现—验证闭环。"
+          },
+          "k-yolo": {
+            "title": "持续自主推进",
+            "summary": "在保留证据链与止损闸门的前提下连续推进多切片交付。"
+          },
+          "k-status": {
+            "title": "战局态势简报",
+            "summary": "汇总当前波次 HEAD、STATUS、血缘谱系、阻塞点与源码绑定证据。"
+          },
+          "k-progress": {
+            "title": "全盘进度扫描",
+            "summary": "核查全项目各目标与任务的完成度及真实证据覆盖情况。"
+          },
+          "k-review": {
+            "title": "证据审查验收",
+            "summary": "运行审查检查项，核对改动、测试回执与未关闭缺口。"
+          },
+          "k-wiki": {
+            "title": "战地知识归档",
+            "summary": "同步编年史、决策记录与任务总表，并生成可浏览的项目 Wiki。"
+          },
+          "k-clean": {
+            "title": "安全清理归档",
+            "summary": "整理过时波次产物与临时文件，同时完整保留历史证据链。"
+          },
+          "klang": {
+            "title": "K 语言开发",
+            "summary": "使用内置 K 编译器、类型与所有权检查、LSP 及 MCP 编写和构建 K 程序。"
+          }
+        }
       }
     },
     "providers": {
@@ -1702,7 +1923,7 @@
       },
       "couldnt_switch": "无法切换账户",
       "cloud": "云端",
-      "cloud_key_kept": "保存在 KCode 的保管库中供 Cloud 使用，绝不存放在此电脑上。每台 Cloud 机器从下一轮起，在未使用登录的地方使用它。",
+      "cloud_key_kept": "保存在 KCode 的保管库中供云端使用，绝不存放在此电脑上。每台云端机器从下一轮起，在未使用登录的地方使用它。",
       "that_device": "那台设备",
       "remote_key_kept": "保存在 {device} 上 {agent} 的设置中。它通过你的设备连接发送过去，只保存在那台电脑上。",
       "kcode_mcp_only": {
@@ -1766,7 +1987,7 @@
       },
       "find": "查找项目",
       "add": "添加项目",
-      "cloud": "Cloud",
+      "cloud": "云端",
       "device_gone": "已移除的设备",
       "its_device": "其设备",
       "sessions": "{n, plural, other {# 个会话}}",
@@ -1904,8 +2125,8 @@
         "updated": "已更新到 KCode {version}",
         "updated_running": "引擎正在运行新版本。",
         "updated_starting": "引擎正在以新版本重新启动。",
-        "unmanaged": "从 KCode App 更新",
-        "unmanaged_line": "此电脑的引擎随 KCode App 安装，由该 App 更新：打开 KCode 并选择“检查更新”。",
+        "unmanaged": "通过 KCode 更新",
+        "unmanaged_line": "本机引擎随 KCode 一起安装和更新。打开 KCode 并选择“检查更新”。",
         "check_again": "再次检查",
         "couldnt_check": "无法检查更新",
         "offline_line": "此电脑似乎处于离线状态。",
@@ -1933,7 +2154,7 @@
       },
       "description": "查看 KCode 的版本并保持更新。",
       "app": {
-        "label": "此 App",
+        "label": "此应用",
         "built": "尚未打包 · 构建于 {built}",
         "not_packaged": "尚未打包。",
         "packaged": "构建于 {built}"
@@ -1951,7 +2172,7 @@
         "description": "用于问题报告的上述版本和构建信息。",
         "copied": "已拷贝版本信息"
       },
-      "updates_description": "更新会应用到此电脑上的引擎，与 KCode App 的更新一样。此 App 尚未打包，因此不会在此更新。"
+      "updates_description": "这里可以更新本机引擎。当前应用尚未打包，无法在这里更新应用本身。"
     },
     "archived": {
       "title": "已归档",
@@ -1973,8 +2194,8 @@
       "delete_all": "全部删除",
       "delete_all_title": "删除所有已归档的会话？",
       "sessions": "{n, plural, other {# 个已归档的会话}}",
-      "its_machine": "及其 Cloud 机器",
-      "machines": "{n, plural, other {，以及 # 台 Cloud 机器，}}",
+      "its_machine": "及其云端机器",
+      "machines": "{n, plural, other {，以及 # 台云端机器，}}",
       "delete_all_body": "{what}将被永久删除。此操作无法撤销。",
       "couldnt_delete": "{n, plural, other {有 # 个已归档的会话无法删除。请重试。}}",
       "show_more": "显示更多"
@@ -1987,7 +2208,7 @@
         "devices": "设备",
         "organization": "组织",
         "workspace": "工作区",
-        "cloud": "Cloud",
+        "cloud": "云端",
         "customize": "自定义",
         "plugins": "插件",
         "browser": "浏览器"
@@ -2018,7 +2239,7 @@
       "couldnt_remove_photo": "无法移除你的头像"
     },
     "cloud": {
-      "title": "Cloud",
+      "title": "云端",
       "terms": "云 沙盒 远程 机器 运行 智能体 仓库 用量 额度 cloud sandboxes remote machines run agents github repositories usage credits",
       "description": "让智能体在各自的机器上处理你的 GitHub 仓库。",
       "credit": "{number} 额度",
@@ -2037,17 +2258,17 @@
       "usage": {
         "title": "用量",
         "terms": "额度 已使用 消耗 分钟 图表 天 范围 credits used spent minutes chart days range",
-        "description": "Cloud 对话使用的额度。1 额度相当于小型机器运行 1 分钟。",
+        "description": "云端对话使用的额度。1 额度相当于小型机器运行 1 分钟。",
         "used": "已使用 {credits}",
         "reading": "正在读取用量…",
-        "failed": "无法读取用量。KCode 连接到 Cloud 后将显示。",
+        "failed": "无法读取用量。KCode 连接到云端后将显示。",
         "out": "额度已用完。请在账单中添加额度。",
         "left": "剩余 {credits}",
         "range_name": "用量范围"
       },
       "github": {
         "terms": "连接 断开连接 账户 克隆 推送 connect disconnect account clone push 其他账户 重新连接 组织 another reconnect organization login",
-        "description": "Cloud 对话通过 GitHub 克隆你的仓库并推送其分支。",
+        "description": "云端对话通过 GitHub 克隆你的仓库并推送其分支。",
         "connected": "已连接",
         "needs_reconnect": "需要重新连接",
         "needs_reconnect_description": "使用此账户的对话在重新连接前无法推送。",
@@ -2067,41 +2288,41 @@
       "repos": {
         "title": "仓库",
         "terms": "仓库 选择 GitHub App 安装 私有 repos choose github app install private",
-        "description": "这些仓库上的项目可以在 Cloud 上运行。请在 GitHub 上选择。",
+        "description": "这些仓库上的项目可以在云端运行。请在 GitHub 上选择。",
         "refresh": "再次检查仓库",
         "checking": "正在检查仓库…",
         "none": "暂无仓库",
-        "none_description": "选择 Cloud 对话可以打开的仓库。",
+        "none_description": "选择云端对话可以打开的仓库。",
         "choose": "在 GitHub 上选择",
         "private": "私有",
         "more": "及另外 {n} 个"
       },
       "unreachable": {
-        "title": "无法检查 Cloud",
-        "outdated": "此版本的 KCode 尚无法管理 Cloud。请在“关于”中更新。",
-        "failed": "KCode 无法连接到 Cloud。请稍后重试。"
+        "title": "无法检查云端",
+        "outdated": "此版本的 KCode 尚无法管理云端。请在“关于”中更新。",
+        "failed": "KCode 无法连接到云端。请稍后重试。"
       },
       "attention": {
-        "title": "Cloud 需要处理",
-        "failed": "Cloud 出错了。"
+        "title": "云端需要处理",
+        "failed": "云端出错了。"
       },
       "machine": {
         "title": "默认机器",
         "terms": "machine size vcpu memory disk credits rate xlarge large small standard 机器 规格 内存 磁盘 额度",
-        "description": "新 Cloud 对话使用的规格。更大的机器消耗额度更快。",
+        "description": "新云端对话使用的规格。更大的机器消耗额度更快。",
         "failed": "无法更改默认机器。请稍后再试。"
       },
       "reach": {
         "title": "新对话的访问范围",
         "terms": "reach access devices isolated isolate remote commands security 访问 范围 设备 隔离 命令 安全",
-        "description": "新的 Cloud 对话是否可与你的其他设备协作（访问它们的对话并在其上运行命令），还是仅限于其自身的机器。你可以在每个对话的输入框中单独更改。",
-        "failed": "无法更改新 Cloud 对话的访问范围。请稍后再试。"
+        "description": "新的云端对话是否可与你的其他设备协作（访问它们的对话并在其上运行命令），还是仅限于其自身的机器。你可以在每个对话的输入框中单独更改。",
+        "failed": "无法更改新云端对话的访问范围。请稍后再试。"
       }
     },
     "billing": {
       "title": "账单",
       "terms": "账单 付款 额度 套餐 订阅 购买 发票 billing payment stripe credits plan subscription purchase invoice",
-      "description": "额度用于运行你的 Cloud 对话。",
+      "description": "额度用于运行你的云端对话。",
       "hours": "小型机器约 {n} 小时",
       "try_later": "请稍后重试。",
       "changed": {
@@ -2120,8 +2341,8 @@
       "credits": {
         "title": "额度",
         "terms": "余额 剩余 每月 额外 小时 balance left remaining monthly extra hours",
-        "description": "Cloud 对话可使用的额度。1 额度相当于小型机器运行 1 分钟。",
-        "none": "选择套餐或购买额度以运行 Cloud 对话。",
+        "description": "云端对话可使用的额度。1 额度相当于小型机器运行 1 分钟。",
+        "none": "选择套餐或购买额度以运行云端对话。",
         "unit": "{n, plural, other {额度}}",
         "split": "套餐额度 {plan}，额外额度 {extra}",
         "plan_label": "套餐额度",
@@ -2252,7 +2473,7 @@
         "title": "领取用户名",
         "body": "你的会员卡地址。只能选择一次，将永久属于你。",
         "confirm": "领取",
-        "placeholder": "yourname",
+        "placeholder": "你的用户名",
         "invalid": "3 到 20 个字母、数字、_ 或 -。"
       },
       "save": "保存更改",
@@ -2437,7 +2658,7 @@
     "mcp": {
       "title": "MCP",
       "terms": "mcp 服务器 模型上下文协议 工具 连接器 集成 oauth 保险库 linear notion sentry stripe vercel",
-      "description_synced": "你的智能体可在每个对话、任何提供方中使用这些工具。登录信息通过 KCode Vault 同步到你的设备和 Cloud。",
+      "description_synced": "你的智能体可在每个对话、任何提供方中使用这些工具。登录信息通过 KCode Vault 同步到你的设备和云端。",
       "description_local": "你的智能体可在每个对话、任何提供方中使用这些工具。仅保存在此设备上。",
       "servers": {
         "title": "你的服务器",
@@ -2534,7 +2755,7 @@
         "env_kept": "已保存：{keys}。输入的变量将替换它们。",
         "local_note": "本地命令仅在此电脑上运行，不会同步。",
         "sync": "同步到你的设备",
-        "sync_description": "将此服务器及其登录信息保存在 KCode Vault 中，供你的其他设备和 Cloud 使用。",
+        "sync_description": "将此服务器及其登录信息保存在 KCode Vault 中，供你的其他设备和云端使用。",
         "save": "保存",
         "add": "添加服务器",
         "error_name": "请为服务器命名。",
@@ -2909,19 +3130,19 @@
       "search_devices": "搜索设备…",
       "no_devices": "未找到设备",
       "no_devices_hint": "试试其他设备名称。",
-      "cloud": "Cloud",
+      "cloud": "云端",
       "cloud_hint": "你的 GitHub 仓库",
-      "cloud_title": "Cloud",
+      "cloud_title": "云端",
       "search_repos": "搜索仓库…",
       "loading_repos": "正在加载你的仓库…",
       "no_repos": "没有找到仓库",
-      "no_repos_hint": "Cloud 会列出 KCode GitHub 应用可以访问的仓库。可在“设置 → Cloud”中添加更多。",
+      "no_repos_hint": "云端会列出 KCode GitHub 应用可以访问的仓库。可在“设置 → 云端”中添加更多。",
       "no_repos_yet": "还没有仓库",
-      "choose_repos": "在“设置 → Cloud”中选择仓库",
+      "choose_repos": "在“设置 → 云端”中选择仓库",
       "github_not_connected": "尚未连接 GitHub",
-      "connect_github": "在“设置 → Cloud”中连接 GitHub",
+      "connect_github": "在“设置 → 云端”中连接 GitHub",
       "repos_failed": "无法加载你的仓库",
-      "repos_failed_hint": "返回并再次选择 Cloud以重试。",
+      "repos_failed_hint": "返回并再次选择云端以重试。",
       "repos_offline": "现在无法连接 KCode",
       "private": "私有",
       "on_device": "在 {device} 上",
@@ -2997,6 +3218,11 @@
       "waiting_on_chat": "另一个对话",
       "stop_delegated": "停止子代理",
       "stop_delegated_failed": "无法停止子代理"
+    },
+    "session_tabs": {
+      "close": "关闭标签页",
+      "open": "打开的对话",
+      "chat": "对话"
     }
   },
   "onboarding": {
@@ -3047,7 +3273,7 @@
     },
     "github": {
       "title": "连接 GitHub",
-      "body": "Cloud 智能体在各自的设备上处理你的仓库。连接 GitHub 后，它们便可克隆和推送。"
+      "body": "云端智能体在各自的设备上处理你的仓库。连接 GitHub 后，它们便可克隆和推送。"
     },
     "org": {
       "creating": "正在创建",
@@ -3180,8 +3406,8 @@
       "next": "下一个匹配项"
     },
     "appshots": {
-      "limit": "请先移除一个 Appshot，再添加新的（待提交的 Appshot 限额为 96 MB）。",
-      "couldnt_capture": "无法捕获 Appshot"
+      "limit": "请先移除一张应用截图，再添加新的（待提交的应用截图限额为 96 MB）。",
+      "couldnt_capture": "无法截取应用画面"
     },
     "chat_links": {
       "untitled": "未命名对话"
@@ -3227,7 +3453,7 @@
       },
       "blocked": {
         "project_gone": "该项目已不存在。请选择其他项目或不选择项目。",
-        "cloud_needs_project": "Cloud 对话需要在项目中运行。请选择 Cloud 可以打开的项目。"
+        "cloud_needs_project": "云端对话需要在项目中运行。请选择云端可以打开的项目。"
       }
     },
     "composer": {
@@ -3239,7 +3465,7 @@
       "didnt_send": "消息未发送",
       "file_too_large": "文件太大，无法上传（最大 24 MB）。",
       "didnt_remove": "无法移除这条消息",
-      "starting_cloud": "正在启动 Cloud 设备…",
+      "starting_cloud": "正在启动云端设备…",
       "starting": "正在开始对话…",
       "didnt_start": "对话未能开始",
       "attach_files": "附加文件",
@@ -3278,21 +3504,21 @@
       "stage_clone": "正在克隆仓库",
       "stage_branch": "正在检出分支",
       "stage_start": "正在启动",
-      "asleep": "Cloud 机器已休眠——发送消息时会唤醒",
+      "asleep": "云端机器已休眠——发送消息时会唤醒",
       "wake": "唤醒",
-      "waking_stage": "正在唤醒 Cloud 机器——{stage}…",
-      "provisioning": "正在启动 Cloud 机器…",
-      "waking": "正在唤醒 Cloud 机器…",
-      "updating": "正在更新 Cloud 机器…",
-      "slow": "唤醒 Cloud 机器的时间比平常长…",
+      "waking_stage": "正在唤醒云端机器——{stage}…",
+      "provisioning": "正在启动云端机器…",
+      "waking": "正在唤醒云端机器…",
+      "updating": "正在更新云端机器…",
+      "slow": "唤醒云端机器的时间比平常长…",
       "restored_title": "此对话已从服务器副本恢复",
       "restored_summary": "它的机器重建了对话副本",
       "restored_body": "此对话的机器发现自己的对话副本已损坏，已从服务器副本重建。",
-      "stopping": "Cloud 机器正在休眠…",
-      "deleting": "正在删除 Cloud 机器…",
+      "stopping": "云端机器正在休眠…",
+      "deleting": "正在删除云端机器…",
       "too_small": "这个规格放不下此对话的文件。请选择更大的规格。",
       "offline": "你已离线。恢复连接后再试。",
-      "outdated": "此版本的 KCode 无法唤醒 Cloud 机器。请在“关于”中更新。",
+      "outdated": "此版本的 KCode 无法唤醒云端机器。请在“关于”中更新。",
       "wake_failed_title": "机器未能唤醒",
       "wake_failed_body": "机器未能唤醒。请稍后再试。",
       "expired_title": "机器上的文件已删除",
@@ -3339,30 +3565,30 @@
       "queued_old_summary": "排队于{ago}",
       "queued_old_body": "排队于{ago}，此对话的机器一唤醒就会发送。不再需要的请先从队列中移除。",
       "send_failed_title": "有一条消息未发送",
-      "store_full": "等待 Cloud 机器取走的文件太多。等其中一台取走后再试。",
+      "store_full": "等待云端机器取走的文件太多。等其中一台取走后再试。",
       "held_sending": "正在发送…",
       "outbox_uploading": "正在上传…",
       "outbox_failed": "未发送"
     },
     "turn_state": {
       "interrupted": "已中断",
-      "waking": "正在唤醒 Cloud 机器…",
-      "updating": "正在更新 Cloud 机器…",
-      "expired": "已中断——Cloud 机器上的文件已删除",
-      "blocked": "已中断——Cloud 机器无法唤醒",
-      "failed": "已中断——Cloud 机器出错",
-      "asleep": "已中断——Cloud 机器已休眠",
-      "resuming": "正在恢复——唤醒 Cloud 机器…",
-      "resuming_updating": "正在恢复——更新 Cloud 机器…",
-      "slow": "唤醒 Cloud 机器的时间比平常长…",
-      "resuming_slow": "正在恢复——唤醒 Cloud 机器的时间比平常长…",
+      "waking": "正在唤醒云端机器…",
+      "updating": "正在更新云端机器…",
+      "expired": "已中断——云端机器上的文件已删除",
+      "blocked": "已中断——云端机器无法唤醒",
+      "failed": "已中断——云端机器出错",
+      "asleep": "已中断——云端机器已休眠",
+      "resuming": "正在恢复——唤醒云端机器…",
+      "resuming_updating": "正在恢复——更新云端机器…",
+      "slow": "唤醒云端机器的时间比平常长…",
+      "resuming_slow": "正在恢复——唤醒云端机器的时间比平常长…",
       "the_host": "它的电脑",
-      "starting": "正在启动 Cloud 机器…",
-      "waking_stage": "正在唤醒 Cloud 机器——{stage}…",
+      "starting": "正在启动云端机器…",
+      "waking_stage": "正在唤醒云端机器——{stage}…",
       "stage_clone": "正在克隆仓库",
       "stage_branch": "正在检出分支",
-      "setup_summary": "已设置 Cloud 机器",
-      "woke_summary": "已唤醒 Cloud 机器",
+      "setup_summary": "已设置云端机器",
+      "woke_summary": "已唤醒云端机器",
       "unreachable": "已中断——无法连接到{host}"
     },
     "delegates": {
@@ -3637,7 +3863,7 @@
       "restart": "重新启动以更新",
       "out_of_date": "KCode 引擎版本过旧",
       "restart_tip": "KCode 已在后台更新。重新启动引擎会结束其中正在运行的任务。",
-      "theirs_tip": "引擎是在此 App 外启动的：请在那里重新启动以更新。",
+      "theirs_tip": "引擎是在此应用 外启动的：请在那里重新启动以更新。",
       "short": "引擎已过期",
       "old": "此版本 KCode 需要更新的引擎",
       "old_tip": "引擎版本低于此版本的要求。打开“关于与更新”即可回到稳定版。",
@@ -3676,7 +3902,7 @@
       }
     },
     "cloud": {
-      "reach_not_changed": "无法更改此 Cloud 对话的访问范围。"
+      "reach_not_changed": "无法更改此云端对话的访问范围。"
     }
   },
   "plugins": {
@@ -3989,7 +4215,7 @@
         "description": "允许 {name} 读取其他应用窗口中的文本。",
         "grant": "允许辅助功能"
       },
-      "note": "macOS 会向打开 KCode 的 App 请求这些权限：可能是 KCode 本身，也可能是启动它的终端或编辑器。请在“系统设置”→“隐私与安全性”中为该 App 授权，然后退出并重新打开一次。"
+      "note": "macOS 会向启动 KCode 的应用请求这些权限：可能是 KCode 本身，也可能是启动它的终端或编辑器。请在“系统设置”→“隐私与安全性”中为该应用授权，然后退出并重新打开一次。"
     },
     "settings": {
       "granted": "已授权",
@@ -4054,6 +4280,44 @@
       "different_plugin": "新版本是另一个插件。",
       "up_to_date": "已是最新版本。",
       "no_source": "已无法确定它的来源，因此无法从原处重新安装。请先移除它，再重新安装。"
+    },
+    "builtin": {
+      "scenes": {
+        "name": "视差场景",
+        "description": "将 KCode 会员卡场景用作新对话的背景，各图层会随指针移动。",
+        "intro": "将 KCode 会员卡场景设为新对话的墙纸。你选择的墙纸效果会叠加在场景上。",
+        "wallpaper": "墙纸",
+        "scene": "场景",
+        "scene_hint": "选择新建对话时显示的场景。",
+        "motion": "动效",
+        "parallax": "视差强度",
+        "parallax_hint": "调整图层随指针移动的幅度。",
+        "shuffle": "随机",
+        "shuffle_hint": "每次新建对话时随机显示一个场景。",
+        "violet_dusk": "黄昏",
+        "aurora": "极光",
+        "blossom": "花开",
+        "lighthouse": "灯塔",
+        "canyon": "峡谷",
+        "lotus": "莲花",
+        "icebergs": "冰山",
+        "wheat": "麦田",
+        "volcano": "火山",
+        "terraces": "梯田",
+        "surf": "海浪",
+        "saturnine": "土星",
+        "rooftops": "屋顶",
+        "station": "车站",
+        "off": "关闭",
+        "off_hint": "场景保持静止。",
+        "subtle": "轻微",
+        "normal": "标准",
+        "deep": "强烈"
+      },
+      "git": "在项目所在设备上查看更改和提交历史，暂存或丢弃更改、提交、推送以及切换分支。",
+      "github": "在侧边栏的对话标题旁显示拉取请求状态，并在对话面板中查看拉取请求。",
+      "open_pr_links": "在 KCode 中打开拉取请求链接",
+      "open_pr_hint": "在对话旁打开拉取请求链接。关闭后，按其他链接的打开方式处理。"
     }
   },
   "templates": {

@@ -41,6 +41,22 @@ local CPP_KEYWORDS = C_KEYWORDS
 	.. " alignas alignof and asm catch class co_await co_return co_yield concept consteval constexpr constinit decltype delete explicit export friend mutable namespace new noexcept not operator or override private protected public requires static_assert static_cast dynamic_cast reinterpret_cast const_cast template this thread_local throw try typeid typename using virtual final xor"
 
 local specs: { [string]: { [string]: any } } = {
+	klang = {
+		line = SLASHES,
+		block = BLOCK,
+		nest = true,
+		strings = { multi('"""'), DOUBLE, SINGLE },
+		keywords = set(
+			"if else while for in loop block guard defer errdefer match return break continue import namespace as struct enum type fn thread_fn let var const export extern simd recursive pad reusable root using async await pure deprecated checkfree inline"
+		),
+		constants = set("true false null"),
+		variables = set("self"),
+		types = set("bool varint i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 task"),
+		defs = set("fn thread_fn"),
+		decls = set("struct enum type namespace"),
+		caps_type = true,
+		namespaces = true,
+	},
 	rust = {
 		line = SLASHES,
 		block = BLOCK,

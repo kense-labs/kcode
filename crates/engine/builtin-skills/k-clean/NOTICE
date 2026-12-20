@@ -1,0 +1,27 @@
+Kburn
+Copyright 2026 Kense Labs and contributors
+
+Kburn is distributed under the MIT License in LICENSE, subject to the upstream
+and third-party notices below.
+
+This distribution extracts and adapts AI engineering skills, Python workflow
+helpers and documentation assets from KStudio
+(https://github.com/kense-labs/kstudio), originally licensed under the Apache
+License, Version 2.0. The KStudio-derived portions retain their original
+Apache-2.0 license grant and applicable terms. The complete original license
+text is included in LICENSES/Apache-2.0.txt. Kburn's MIT license does not remove
+or replace that upstream grant, its applicable terms or attribution notices.
+
+Kburn changes include portable bundled resources, cross-agent installation,
+standalone policy references and offline initialization. Modified derivatives
+are identified in their file headers or skill metadata. The .kstudio directory
+and kstudio.* schema names are retained for compatibility; the KStudio
+application, CLI and upstream checkout are not required.
+
+Where included, Fira Code font files remain under the SIL Open Font License
+1.1. Their complete license is included beside the fonts as FiraCode-OFL.txt.
+Kense marks and documentation assets retain their upstream attribution.
+
+When installed into a project's .kstudio directory, these notices cover the
+Kburn-distributed tooling, skills and bundled assets. They do not relicense the
+project's business source or its authored goals, evidence and documents.

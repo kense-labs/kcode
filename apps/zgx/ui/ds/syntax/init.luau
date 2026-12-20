@@ -21,6 +21,7 @@ highlighters.diff = markup.diff
 highlighters.html = markup.html(code.javascript)
 
 local ALIASES: { [string]: string } = {
+	k = "klang",
 	rs = "rust",
 	ts = "typescript",
 	mts = "typescript",
@@ -110,6 +111,7 @@ local NAMES: { [string]: string } = {
 }
 
 local NAMES_SHOWN: { [string]: string } = {
+	klang = "K",
 	rust = "Rust",
 	typescript = "TypeScript",
 	tsx = "TSX",
@@ -143,7 +145,7 @@ local NAMES_SHOWN: { [string]: string } = {
 local COMMENTS: { [string]: Comment } = {}
 do
 	local slashes: Comment = { line = "//", block = { "/*", "*/" } }
-	for _, id in { "rust", "typescript", "tsx", "javascript", "jsx", "go", "swift", "kotlin", "java", "csharp", "c", "cpp", "wgsl", "odin" } do
+	for _, id in { "klang", "rust", "typescript", "tsx", "javascript", "jsx", "go", "swift", "kotlin", "java", "csharp", "c", "cpp", "wgsl", "odin" } do
 		COMMENTS[id] = slashes
 	end
 	COMMENTS.zig = { line = "//" }

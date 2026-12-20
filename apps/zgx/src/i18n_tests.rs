@@ -223,7 +223,11 @@ fn translations_name_the_arguments_english_does() {
     let en = catalog("en.json");
     let mut bad = Vec::new();
     for name in translations() {
-        for (key, message) in catalog(&name) {
+        let messages = catalog(&name);
+        if name == "zh-Hans.json" {
+            assert!(en.keys().eq(messages.keys()), "Chinese and English catalog keys differ");
+        }
+        for (key, message) in messages {
             let (Some(source), Ok(theirs)) = (en.get(&key), arguments(&message)) else { continue };
             let Ok(ours) = arguments(source) else { continue };
             if ours != theirs {

@@ -1,0 +1,7 @@
+name: KCode local macOS
+on: workflow_dispatch
+jobs:
+  macos:
+    runs-on: self-hosted
+    steps:
+      - run: bash -c 'source "$0"' scripts/macos-release.sh "${KCODE_TASK:-candidate}"

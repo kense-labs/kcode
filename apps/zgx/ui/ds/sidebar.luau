@@ -113,6 +113,7 @@ export type Props = {
 	known: Live<{ Project }>?,
 	on_unarchive: ((id: string) -> ())?,
 	renaming_session: State<string?>?,
+	on_session_press: ((id: string, clicks: number) -> ())?,
 	on_rename: ((id: string, title: string) -> ())?,
 	on_card: ((card: { id: string, x: number, y: number, w: number, h: number }?) -> ())?,
 	narrowed: (() -> boolean)?,
@@ -1315,7 +1316,12 @@ return ui.component(function(props: Props): Node
 				then nil
 				else function(e: PointerEvent)
 					card.hide(true)
-					if e.clicks == 2 and not e.shift and not e.cmd and props.on_rename then
+					if e.shift or e.cmd then
+						return
+					end
+					if props.on_session_press then
+						props.on_session_press(s.id, e.clicks)
+					elseif e.clicks == 2 and props.on_rename then
 						ui.after(0, function()
 							session_renaming:set(s.id)
 						end)
@@ -2488,33 +2494,32 @@ return ui.component(function(props: Props): Node
 				end)
 				return all
 			end
+			local function shelf(key: string, title: string)
+				local items = shelved[key]
+				if #items == 0 then
+					return
+				end
+				local f = fold.shelf(key)
+				add({ kind = "title", key = `title:{key}`, place = "regular", chain = {}, title = title, n = #items, fold = function(): Fold
+					return fold.shelf(key)
+				end, open = fold.shelf_open(key), base = title_h })
+				if f.present then
+					sessions_rows(key, ranked(items), "none", { f }, "regular")
+				end
+			end
+			shelf("working", "ds.sidebar.working")
 			local lf = fold.activity()
 			add({ kind = "title", key = "title:activity", place = "regular", chain = {}, title = "ds.sidebar.activity", n = #list, fold = fold.activity, open = fold.activity_open, base = title_h })
 			if lf.present then
 				sessions_rows("activity", ranked(list), "none", { lf }, "regular")
 			end
-			local shelves = {
-				{ key = "working", title = "ds.sidebar.working", sessions = ranked(shelved.working) },
-				{ key = "asleep", title = "ds.sidebar.asleep", sessions = ranked(shelved.asleep) },
-			}
 			local stored: { Session } = if props.archived then follow(props.archived, {} :: { Session }) else {}
-			if #shelved.working + #shelved.asleep + #stored > 0 then
+			if #shelved.asleep + #stored > 0 then
 				add({ kind = "spacer", key = "spacer", place = "regular", chain = {}, base = function(): number
 					return 0
 				end })
 			end
-			for _, one in shelves do
-				if #one.sessions > 0 then
-					local key = one.key
-					local f = fold.shelf(key)
-					add({ kind = "title", key = `title:{key}`, place = "regular", chain = {}, title = one.title, n = #one.sessions, fold = function(): Fold
-						return fold.shelf(key)
-					end, open = fold.shelf_open(key), base = title_h })
-					if f.present then
-						sessions_rows(key, one.sessions, "none", { f }, "regular")
-					end
-				end
-			end
+			shelf("asleep", "ds.sidebar.asleep")
 			if #stored > 0 then
 				local af = fold.shelf("archived")
 				add({ kind = "title", key = "title:archived", place = "archived", chain = {}, title = "ds.sidebar.archived", n = #stored, fold = function(): Fold

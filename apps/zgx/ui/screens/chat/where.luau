@@ -145,7 +145,7 @@ function M.bind(c: Choices)
 			})
 		end
 		if cloud_offered() then
-			table.insert(out, { value = M.CLOUD, label = "Cloud", cloud = true })
+			table.insert(out, { value = M.CLOUD, label = ui.t("settings.cloud.title"):get(), cloud = true })
 		end
 		return out
 	end)

@@ -1,0 +1,23 @@
+name: KCode Cross Platform Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Build mode (candidate, signed, release)
+        required: false
+        default: candidate
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}-${{ matrix.arch }}
+    strategy:
+      matrix:
+        os: [macos, windows, linux]
+        arch: [arm64, x64]
+    runs-on: [self-hosted, "${{ matrix.os }}", "${{ matrix.arch }}"]
+    steps:
+      - name: Build target
+        run: echo "Building kcode for ${{ matrix.os }}-${{ matrix.arch }}"
+      - name: Verify target
+        run: echo "Verifying kcode for ${{ matrix.os }}-${{ matrix.arch }}"

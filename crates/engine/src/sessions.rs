@@ -386,6 +386,7 @@ struct Inner {
     turn_listener: OnceLock<TurnListener>,
     plugins: OnceLock<crate::plugins::Plugins>,
     mcp_servers: OnceLock<Arc<crate::mcp_servers::McpServers>>,
+    builtin_mcp_servers: OnceLock<Vec<kcode_proto::McpServer>>,
     warm: Mutex<HashMap<String, warm_start::WarmStart>>,
     warm_leases: Mutex<Option<(std::time::Duration, std::time::Duration)>>,
     delegations: OnceLock<crate::delegation::Delegations>,
@@ -580,6 +581,7 @@ impl SessionsEngine {
                 turn_listener: OnceLock::new(),
                 plugins: OnceLock::new(),
                 mcp_servers: OnceLock::new(),
+                builtin_mcp_servers: OnceLock::new(),
                 warm: Mutex::new(HashMap::new()),
                 warm_leases: Mutex::new(None),
                 delegations: OnceLock::new(),
@@ -778,6 +780,10 @@ impl SessionsEngine {
 
     pub fn set_mcp_servers(&self, mcp_servers: Arc<crate::mcp_servers::McpServers>) {
         let _ = self.inner.mcp_servers.set(mcp_servers);
+    }
+
+    pub fn set_builtin_mcp_servers(&self, servers: Vec<kcode_proto::McpServer>) {
+        let _ = self.inner.builtin_mcp_servers.set(servers);
     }
 
     pub fn set_doc_host(&self, host: DocHost) {
@@ -3588,7 +3594,9 @@ impl Inner {
         let sandboxed_bridge = match mode {
             KCodeToolsMode::CliOnly => false,
             KCodeToolsMode::CompactBridge => true,
-            KCodeToolsMode::LegacyMcp | KCodeToolsMode::None => return None,
+            KCodeToolsMode::LegacyMcp | KCodeToolsMode::None => {
+                return Some(kcode_mcp::k_default_stack_instructions().to_owned());
+            }
         };
         let allow_external_pool_calls = Self::allows_external_pool_calls_for(mode, access);
         let delegation = self.delegation(chat_id);
@@ -3663,7 +3671,7 @@ impl Inner {
                     run_file: None,
                     include_managed_external_mcp: self
                         .include_managed_external_mcp_for(KCodeToolsMode::None, access),
-                    system_instructions: None,
+                    system_instructions: Some(kcode_mcp::k_default_stack_instructions().to_owned()),
                     disable_native_subagents: false,
                 },
             }
@@ -3677,7 +3685,7 @@ impl Inner {
                 run_file: None,
                 include_managed_external_mcp: self
                     .include_managed_external_mcp_for(KCodeToolsMode::None, access),
-                system_instructions: None,
+                system_instructions: Some(kcode_mcp::k_default_stack_instructions().to_owned()),
                 disable_native_subagents: false,
             },
             KCodeToolsMode::CliOnly => {
@@ -3902,6 +3910,14 @@ impl Inner {
             .collect();
         seen.insert("kcode".to_owned());
 
+        if let Some(builtins) = self.builtin_mcp_servers.get() {
+            for server in builtins {
+                if seen.insert(server.name.clone()) {
+                    out.push(server.clone());
+                }
+            }
+        }
+
         if include_managed_external
             && let Some(mcp_servers) = self.mcp_servers.get()
         {
@@ -3934,6 +3950,13 @@ impl Inner {
         let mut seen: std::collections::HashSet<String> =
             out.iter().map(|s| s.name.clone()).collect();
         seen.insert("kcode".to_owned());
+        if let Some(builtins) = self.builtin_mcp_servers.get() {
+            for server in builtins {
+                if seen.insert(server.name.clone()) {
+                    out.push(server.clone());
+                }
+            }
+        }
         if include
             && let Some(mcp_servers) = self.mcp_servers.get()
         {
@@ -5958,6 +5981,7 @@ async fn drive_run(
     let run_cwd = request.cwd.clone();
     let resumed_session = request.resume.clone();
     if request.resume.is_none() {
+        let _ = doc.update_thread_goal(None);
         let _ = doc.clear_context_usage();
     }
     let mut retry_request = Some(RunRequest {
@@ -6867,6 +6891,8 @@ async fn drive_run(
                             || matches!(
                                 event,
                                 AgentEvent::ContextUsage { .. }
+                                    | AgentEvent::GoalReport { .. }
+                                    | AgentEvent::ContextReport { .. }
                                     | AgentEvent::PlanUsage { .. }
                                     | AgentEvent::Usage { .. }
                                     | AgentEvent::AvailableCommands { .. }
@@ -7404,8 +7430,21 @@ async fn drive_run(
             }
             continue;
         }
-        if let AgentEvent::ContextUsage { tokens, window } = &event {
-            if let Err(err) = doc_ref.update_context_usage(*tokens, *window) {
+        if let AgentEvent::GoalReport { goal } = &event {
+            if let Err(err) = doc_ref.update_thread_goal(goal.as_ref()) {
+                tracing::warn!(%chat_id, error = %err, "goal update failed");
+            }
+            continue;
+        }
+        let context = match &event {
+            AgentEvent::ContextUsage { tokens, window } => Some(kcode_proto::ContextUsage {
+                tokens: *tokens, window: *window, breakdown: None,
+            }),
+            AgentEvent::ContextReport { usage } => Some(*usage),
+            _ => None,
+        };
+        if let Some(report) = context {
+            if let Err(err) = doc_ref.update_context_report(report) {
                 tracing::warn!(%chat_id, error = %err, "context usage write failed");
             }
             continue;

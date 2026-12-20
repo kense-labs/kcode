@@ -10,7 +10,7 @@ local M = {}
 M.MAX = 6
 M.GAP = (ui.theme.get("kcode.inset.gap") :: number?) or 4
 
-export type Node = { kind: string, id: string?, children: { Node }?, shares: { number }?, key: string? }
+export type Node = { kind: string, id: string?, children: { Node }?, shares: { number }?, key: string?, kept: boolean? }
 export type Edge = { p: number, q: number }
 export type Box = { left: Edge, right: Edge, top: Edge, bottom: Edge }
 
@@ -403,6 +403,54 @@ ui.effect(function()
 		trees:set(out)
 	end
 end)
+-- Only one unkept single-chat tab is reused for preview navigation.
+local function preview(t: Node): boolean
+	return not t.kept and #leaves(t) == 1
+end
+
+function M.keep_tab(id: string, previous: Node?)
+	local list = table.clone(trees:peek())
+	for i, t in list do
+		if holds(t, id) then
+			if not preview(t) then
+				return
+			end
+			local kept = table.clone(t)
+			kept.kept = true
+			list[i] = kept
+			-- The first click may already have replaced the previous preview.
+			if previous and not tab_with_key(list, key_of(previous)) then
+				list[i] = previous
+				table.insert(list, kept)
+			end
+			trees:set(list)
+			return
+		end
+	end
+end
+
+function M.has_kept(): boolean
+	for _, t in trees:peek() do
+		if t.kept then
+			return true
+		end
+	end
+	return false
+end
+
+function M.preview_before(id: string): Node?
+	local before: Node? = nil
+	for _, t in trees:peek() do
+		if holds(t, id) then
+			return nil
+		end
+		if preview(t) then
+			before = t
+		end
+	end
+	return before
+end
+
 ui.effect(function()
 	local id = M.focused:get()
 	if not id then
@@ -416,7 +464,7 @@ ui.effect(function()
 		local more: { Node } = {}
 		local placed = false
 		for _, other in list do
-			if #leaves(other) >= 2 then
+			if not preview(other) then
 				table.insert(more, other)
 			elseif not placed then
 				table.insert(more, tab)
@@ -435,7 +483,7 @@ ui.effect(function()
 	local keep: Node? = nil
 	local alone = 0
 	for _, t in list do
-		if #leaves(t) == 1 then
+		if preview(t) then
 			alone += 1
 			if not (keep and focused and holds(keep, focused)) then
 				keep = t
@@ -447,7 +495,7 @@ ui.effect(function()
 	end
 	local out: { Node } = {}
 	for _, t in list do
-		if #leaves(t) >= 2 or t == keep then
+		if not preview(t) or t == keep then
 			table.insert(out, t)
 		end
 	end

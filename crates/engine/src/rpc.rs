@@ -1104,7 +1104,7 @@ impl EngineRpc {
                 }
                 Some(self.handle(method, local(&[])).await)
             }
-            methods::LIST_SKILLS | methods::LIST_COMMANDS if account => Some(
+            methods::LIST_SKILLS | methods::LIST_BUILTIN_SKILLS | methods::GET_KLANG_TOOLCHAIN | methods::LIST_COMMANDS if account => Some(
                 self.handle(method, local(&["chatId", "spaceId", "path"]))
                     .await,
             ),
@@ -2525,6 +2525,8 @@ fn forwardable(method: &str) -> bool {
             | methods::SET_HARNESS_ENABLED
             | methods::LIST_MODELS
             | methods::LIST_SKILLS
+            | methods::LIST_BUILTIN_SKILLS
+            | methods::GET_KLANG_TOOLCHAIN
             | methods::LIST_COMMANDS
             | methods::QUEUE_COMMAND
             | methods::TAKE_PROJECT_ACTION_SETUP
@@ -2763,9 +2765,9 @@ fn doc_messages_stream_from(
         Some((snapshot, baseline)) => (Some(snapshot), baseline),
         None => (None, kcode_doc::TranscriptBaseline::default()),
     };
-    let usage = prev.as_ref().map(|_| doc.context_usage());
+    let usage = (doc.context_usage(), doc.thread_goal());
     futures::stream::unfold(
-        (rx, prev, doc, usage.flatten(), baseline),
+        (rx, prev, doc, usage, baseline),
         move |(mut rx, mut prev, doc, mut previous_usage, mut opening_baseline)| async move {
             loop {
                 if prev.is_some() {
@@ -2800,14 +2802,15 @@ fn doc_messages_stream_from(
                     _ => None,
                 };
                 prev = Some(current);
-                let usage = doc.context_usage();
+                let usage = (doc.context_usage(), doc.thread_goal());
                 if frame.is_empty_delta() && usage == previous_usage && replay_baseline.is_none() {
                     continue;
                 }
-                previous_usage = usage;
+                previous_usage = usage.clone();
                 let value = serde_json::to_value(kcode_doc::TranscriptUpdate {
                     frame,
-                    context_usage: usage,
+                    context_usage: usage.0,
+                    thread_goal: usage.1.clone(),
                     replay_baseline,
                 })
                 .ok()?;
@@ -2846,17 +2849,18 @@ async fn windowed_doc_messages_stream(
                     None => TranscriptFrame::reset(slice),
                     Some(prev) => diff_transcript(prev, slice),
                 };
-                let usage = doc.context_usage();
+                let usage = (doc.context_usage(), doc.thread_goal());
                 let unchanged = frame.is_empty_delta()
                     && prev_info.as_ref() == Some(&info)
-                    && prev_usage == Some(usage);
+                    && prev_usage.as_ref() == Some(&usage);
                 prev = Some(slice.to_vec());
                 if unchanged {
                     continue;
                 }
                 let mut value = serde_json::to_value(kcode_doc::TranscriptUpdate {
                     frame,
-                    context_usage: usage,
+                    context_usage: usage.0,
+                    thread_goal: usage.1.clone(),
                     replay_baseline: None,
                 })
                 .ok()?;
@@ -2891,6 +2895,7 @@ async fn since_doc_messages_stream(
         }
         let mut preview = serde_json::to_value(kcode_doc::TranscriptUpdate {
             frame: kcode_doc::TranscriptFrame::reset(&changed),
+            thread_goal: handle.doc().thread_goal(),
             context_usage: handle.doc().context_usage(),
             replay_baseline: Some(kcode_doc::TranscriptBaseline::capture(&changed)),
         })
@@ -2942,6 +2947,7 @@ fn since_stream(
         };
         let mut first = serde_json::to_value(kcode_doc::TranscriptUpdate {
             frame,
+            thread_goal: handle.doc().thread_goal(),
             context_usage: handle.doc().context_usage(),
             replay_baseline: Some(sent),
         })
@@ -2967,6 +2973,7 @@ async fn opening_doc_messages_stream(
         let entries = handle.doc().read_opening_tail(128)?;
         let mut preview = serde_json::to_value(kcode_doc::TranscriptUpdate {
             frame: kcode_doc::TranscriptFrame::reset(&entries),
+            thread_goal: handle.doc().thread_goal(),
             context_usage: handle.doc().context_usage(),
             replay_baseline: Some(kcode_doc::TranscriptBaseline::capture(&entries)),
         })
@@ -3576,12 +3583,25 @@ impl RpcService for EngineRpc {
                         path: p.path,
                     })
                     .await?;
-                let skills = self
+                let mut skills = self
                     .registry
                     .discover_skills(p.harness, &root)
                     .await
-                    .map_err(|e| RpcError::Failed(e.to_string()))?;
+                    .map_err(|e| RpcError::Failed(e.to_string()))?
+                    .unwrap_or_default();
+                crate::builtin_skills::merge_into(&mut skills, self.repos.data_dir());
                 RpcReply::value(&skills)
+            }
+            methods::LIST_BUILTIN_SKILLS => {
+                let skills = crate::builtin_skills::discover(self.repos.data_dir());
+                RpcReply::value(&skills)
+            }
+            methods::GET_KLANG_TOOLCHAIN => {
+                let data_dir = self.repos.data_dir().to_path_buf();
+                let status = tokio::task::spawn_blocking(move || crate::klang_toolchain::status(&data_dir))
+                    .await
+                    .map_err(|e| RpcError::Failed(format!("klang toolchain probe failed: {e}")))?;
+                RpcReply::value(&status)
             }
             methods::LIST_COMMANDS => {
                 #[derive(Deserialize)]
@@ -7539,8 +7559,15 @@ mod context_usage_tests {
     #[tokio::test]
     async fn context_only_commits_reach_remote_watch_and_reconnect() {
         let host = kcode_doc::SessionDoc::init("context-chat").unwrap();
-        host.update_context_usage(Some(42000), Some(200000))
-            .unwrap();
+        host.update_context_report(kcode_proto::ContextUsage {
+            tokens: Some(42000),
+            window: Some(200000),
+            breakdown: Some(kcode_proto::ContextBreakdown {
+                cached_input: 40000,
+                input: 2000,
+                ..Default::default()
+            }),
+        }).unwrap();
         let remote = Arc::new(kcode_doc::SessionDoc::from_doc(loro::LoroDoc::new()));
         remote
             .doc()
@@ -7550,6 +7577,9 @@ mod context_usage_tests {
         let mut stream = doc_messages_stream(rx, remote.clone(), Default::default());
         let first = stream.next().await.unwrap();
         assert_eq!(first["contextUsage"]["tokens"], 42000);
+        assert_eq!(first["contextUsage"]["breakdown"]["cachedInput"], 40000);
+        let mut reopened = doc_messages_stream(tx.subscribe(), remote.clone(), Default::default());
+        assert_eq!(reopened.next().await.unwrap()["contextUsage"], first["contextUsage"]);
         assert!(first.get("reset").is_some());
         let version = host.doc().oplog_vv();
         host.update_context_usage(Some(0), None).unwrap();
@@ -7568,6 +7598,7 @@ mod context_usage_tests {
             .unwrap()
             .unwrap();
         assert_eq!(update["contextUsage"]["tokens"], 0);
+        assert!(update["contextUsage"]["breakdown"].is_null());
         assert_eq!(update["contextUsage"]["window"], 200000);
         let mut reconnect = doc_messages_stream(tx.subscribe(), remote.clone(), Default::default());
         assert_eq!(
@@ -7577,6 +7608,23 @@ mod context_usage_tests {
         remote.clear_context_usage().unwrap();
         tx.send_replace(crate::doc_host::TranscriptSnapshot::default());
         assert!(stream.next().await.unwrap()["contextUsage"].is_null());
+        let goal = kcode_proto::ThreadGoal {
+            objective: "verify build".into(),
+            status: "active".into(),
+            tokens_used: 120,
+            token_budget: Some(300),
+            time_used_seconds: 8,
+        };
+        remote.update_thread_goal(Some(&goal)).unwrap();
+        tx.send_replace(crate::doc_host::TranscriptSnapshot::default());
+        let event = tokio::time::timeout(std::time::Duration::from_secs(2), stream.next()).await.unwrap().unwrap();
+        assert_eq!(event["threadGoal"]["tokensUsed"], 120);
+        assert!(event["contextUsage"].is_null());
+        let rebuilt = kcode_doc::rebuild_thin_doc(&remote).unwrap().doc;
+        assert_eq!(rebuilt.thread_goal(), Some(goal));
+        remote.update_thread_goal(None).unwrap();
+        tx.send_replace(crate::doc_host::TranscriptSnapshot::default());
+        assert!(stream.next().await.unwrap()["threadGoal"].is_null());
     }
 }
 

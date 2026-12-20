@@ -1431,7 +1431,19 @@ async fn rpc_surface_over_in_memory_transport() {
     let core = assemble(
         dir.path(),
         Arc::new(MockHarness {
-            script: mock_script(),
+            script: {
+                let mut events = mock_script();
+                events.insert(1, AgentEvent::GoalReport {
+                    goal: Some(kcode_proto::ThreadGoal {
+                        objective: "check build".into(),
+                        status: "active".into(),
+                        token_budget: Some(25000),
+                        tokens_used: 180,
+                        time_used_seconds: 5,
+                    }),
+                });
+                events
+            },
         }),
     );
     let client = kcode_rpc::memory_client(core.rpc_service());
@@ -1473,7 +1485,7 @@ async fn rpc_surface_over_in_memory_transport() {
         .unwrap();
     assert_eq!(
         initial,
-        serde_json::json!({ "reset": [], "contextUsage": null, "replayBaseline": {"entries": {}} })
+        serde_json::json!({ "reset": [], "contextUsage": null, "threadGoal": null, "replayBaseline": {"entries": {}} })
     );
 
     let command = serde_json::to_value(SessionCommandPayload::Run {
@@ -1497,9 +1509,12 @@ async fn rpc_surface_over_in_memory_transport() {
             .await
             .expect("doc messages before timeout")
             .expect("stream alive");
+        let goal = item["threadGoal"].clone();
         let frame: kcode_doc::TranscriptFrame = serde_json::from_value(item).unwrap();
         kcode_doc::apply_transcript_frame(&mut materialized, frame).unwrap();
         if materialized.len() == 2 && materialized[1].status == Some(MessageStatus::Complete) {
+            assert_eq!(goal["tokensUsed"], 180);
+            assert_eq!(goal["tokenBudget"], 25000);
             break materialized;
         }
     };
@@ -2888,9 +2903,16 @@ async fn context_usage_settles_after_done_without_reopening_the_turn() {
                 AgentEvent::TextDelta {
                     text: "Finished".into(),
                 },
-                AgentEvent::ContextUsage {
-                    tokens: Some(64000),
-                    window: Some(200000),
+                AgentEvent::ContextReport {
+                    usage: kcode_proto::ContextUsage {
+                        tokens: Some(64000),
+                        window: Some(200000),
+                        breakdown: Some(kcode_proto::ContextBreakdown {
+                            cached_input: 48000,
+                            input: 16000,
+                            ..Default::default()
+                        }),
+                    },
                 },
                 done(DoneStatus::Completed),
                 AgentEvent::Subagent {
@@ -2931,6 +2953,7 @@ async fn context_usage_settles_after_done_without_reopening_the_turn() {
     assert_eq!(
         handle.doc().context_usage(),
         Some(kcode_proto::ContextUsage {
+            breakdown: None,
             tokens: Some(0),
             window: Some(200000)
         })

@@ -6,6 +6,25 @@ alongside `kcode-engine` built from the same commit. Each platform packages `ui/
 The engine must be built with `LUAU_CXXFLAGS=-DNDEBUG` (release scripts refuse
 an engine compiled with Luau asserts).
 
+## Local kact builds
+
+Use the unified entry point `scripts/build-local.sh` (backed by `scripts/kact-macos.yml`, `scripts/kact-qemu.yml`, and `scripts/build-report.py`). Local runs never create Git tags, push commits, or publish GitHub releases.
+
+```sh
+scripts/build-local.sh doctor   # preflight host tools, signing identity, and local QEMU guests
+scripts/build-local.sh macos    # build + verify macOS ARM64 & x86_64 candidates
+scripts/build-local.sh linux    # build + verify Linux ARM64 (native) & x86_64 (cross + native verify)
+scripts/build-local.sh windows  # cross-compile Windows x64 & ARM64 via cargo-xwin + Inno Setup & install test in Windows 11 QEMU
+scripts/build-local.sh all      # full 6-platform pipeline + unified dist report
+scripts/build-local.sh status   # inspect latest verified runs per platform
+scripts/build-local.sh verify   # deep checksum, arch, and manifest check -> target/dist-<version>/{SHA256SUMS.txt,build-report.json}
+```
+
+- **macOS**: On Apple Silicon use `scripts/build-local.sh macos` for both CPUs or `darwin-arm64` / `darwin-x64`. Install the Intel Rust target and Rosetta for x64. Candidates stay under `target/macos-<version>/candidate.<run>/`. Verify with `scripts/build-local.sh macos verify candidate.<run>`. Official signing & Apple notarization requires a clean Git checkout, `Developer ID Application` certificate, and `NOTARY_PROFILE`: `NOTARY_PROFILE=<profile> scripts/build-local.sh macos signed`.
+- **Linux**: Native ARM64 on `krun-arm64` and cross-compiled x86_64 (built on `krun-arm64` with `~/sysroot`, packaged and verified natively on `krun-amd64`).
+- **Windows**: Cross-compiled on `krun-arm64` with `cargo-xwin` (`RUSTFLAGS="-C target-feature=+crt-static"`, zero external VC++ runtime DLL imports) to stage verified portable ZIPs (`KCODE_WIN_STAGE=1` stages ZIPs only), then transferred to local Windows 11 QEMU guests (`win-x64` / `win-arm64`) to verify PE headers, `--version`, `--builtin-plugins-digest`, `--verify-package`, compile the Inno Setup 6.7+ per-user installer (`-setup.exe`), run silent install, app ↔ engine IPC checks (`headless`, `status`, `plugin list`, `mcp`), registry/protocol/Start Menu checks, and clean uninstall.
+- **Direct per-target & recovery**: `scripts/build-local.sh TARGET GUEST [CROSS_GUEST | collect RUN_NAME]` remains supported for single targets and recovering completed guest artifacts after a transfer interruption. See the [setup guide in Chinese](kact.md).
+
 ## Linux
 
 ```sh

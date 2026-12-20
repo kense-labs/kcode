@@ -68,6 +68,7 @@ function M.chimes(kind: string): boolean
 end
 
 M.skill_completion = ui.persist("settings_skill_completion", {} :: { [string]: { dollar: boolean?, separate: boolean? } })
+M.orchestration_bindings = ui.persist("settings_orchestration_bindings", {} :: { [string]: { harness: string?, model: string? } })
 
 export type Completion = { dollar: boolean, separate: boolean }
 

@@ -13,8 +13,15 @@ VERSION="${ZGX_VERSION:-}"
 CORE="${BASH_REMATCH[1]}"
 NUMBER="${BASH_REMATCH[3]}"
 [[ "$CORE" == "$WORKSPACE" ]] || die "ZGX_VERSION $VERSION isn't the workspace's $WORKSPACE or a beta of it"
-ARCH="$(uname -m)"
+ARCH="${ZGX_ARCH:-$(uname -m)}"
+[[ $ARCH == arm64 || $ARCH == x86_64 ]] || die "Unsupported macOS architecture"
 OUT_DIR="$ROOT/target/package-zgx"
+if [[ -n "${ZGX_PACKAGE_TAG:-}" ]]; then
+  [[ "$ZGX_PACKAGE_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]] || die "Invalid package tag"
+  mkdir -p "$OUT_DIR"
+  OUT_DIR="$OUT_DIR/$ZGX_PACKAGE_TAG"
+  mkdir "$OUT_DIR" || die "Expected a fresh package directory"
+fi
 APP="$OUT_DIR/KCode.app"
 DMG="$OUT_DIR/kcode-$VERSION-macos-$ARCH.dmg"
 APP_TARBALL="$OUT_DIR/kcode-$VERSION-macos-$ARCH-app.tar.gz"
@@ -64,6 +71,7 @@ fi
   die "$ZGX_BIN was built with Luau's asserts: LUAU_CXXFLAGS=-DNDEBUG (apps/zgx/.cargo/config.toml) didn't reach it"
 STAGING_MARKS='staging\.kcode\.sh|kcode-edge-staging|client_01KWD0E9SYPV2WE4QN9TP9DP0W'
 for bin in "$ZGX_BIN" "$ENGINE_BIN"; do
+  [[ $(lipo -archs "$bin") == "$ARCH" ]] || die "$bin is not a thin $ARCH binary"
   if LC_ALL=C grep -aqE "$STAGING_MARKS" "$bin"; then
     echo "$bin carries staging's edge or sign-in client:" >&2
     LC_ALL=C grep -aoE "$STAGING_MARKS" "$bin" | sort -u >&2
@@ -187,16 +195,55 @@ cp "$ROOT/assets/fonts/licenses/"* "$ROOT/apps/zgx/fonts/"*-OFL.txt "$APP/Conten
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$ROOT/LICENSE" "$APP/Contents/Resources/licenses/"
 cp "$ROOT/crates/voice/NOTICE.md" "$APP/Contents/Resources/licenses/speech-models.txt"
 
+KLANG_BUNDLE_SRC="${KCODE_KLANG_BUNDLE_DIR:-}"
+if [[ -z "$KLANG_BUNDLE_SRC" && -x "${HOME:-}/.klang/current/k" ]]; then
+  if [[ "$(lipo -archs "${HOME}/.klang/current/k" 2>/dev/null || true)" == "$ARCH" ]]; then
+    KLANG_BUNDLE_SRC="${HOME}/.klang/current"
+  fi
+fi
+if [[ -n "$KLANG_BUNDLE_SRC" ]]; then
+  [[ -x "$KLANG_BUNDLE_SRC/k" ]] || die "KCODE_KLANG_BUNDLE_DIR missing executable k: $KLANG_BUNDLE_SRC"
+  [[ "$(lipo -archs "$KLANG_BUNDLE_SRC/k" 2>/dev/null || true)" == "$ARCH" ]] || die "KCODE_KLANG_BUNDLE_DIR k arch does not match $ARCH"
+  mkdir -p "$APP/Contents/Resources/klang"
+  cp -L "$KLANG_BUNDLE_SRC/k" "$APP/Contents/Resources/klang/k"
+  chmod 755 "$APP/Contents/Resources/klang/k"
+  for item in stdlib tcclib native-runtime include pkg LICENSE LICENSE-APACHE NOTICE; do
+    if [[ -e "$KLANG_BUNDLE_SRC/$item" ]]; then
+      rsync -aL --exclude '.DS_Store' "$KLANG_BUNDLE_SRC/$item" "$APP/Contents/Resources/klang/"
+    fi
+  done
+fi
+
 "$ROOT/scripts/macos-app-icon.sh" "$APP/Contents/Resources"
 
 if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+  if [[ -d "$APP/Contents/Resources/klang" ]]; then
+    while IFS= read -r k_macho; do
+      [[ -n "$k_macho" ]] || continue
+      codesign --entitlements "$ENTITLEMENTS" --force --options runtime --timestamp --sign "$CODESIGN_IDENTITY" "$k_macho"
+    done < <(find "$APP/Contents/Resources/klang" -type f -exec file -F $'\t' {} + | awk -F'\t' '$2 ~ /Mach-O.*(executable|dynamically linked shared library|bundle)/ {print $1}')
+  fi
   codesign --entitlements "$ENTITLEMENTS" --force --options runtime --timestamp --sign "$CODESIGN_IDENTITY" --identifier com.kense.kcode.engine "$APP/Contents/MacOS/KCode Engine"
   codesign --entitlements "$ENTITLEMENTS" --force --options runtime --timestamp --sign "$CODESIGN_IDENTITY" "$APP"
 else
+  if [[ -d "$APP/Contents/Resources/klang" ]]; then
+    while IFS= read -r k_macho; do
+      [[ -n "$k_macho" ]] || continue
+      codesign --force --entitlements "$ENTITLEMENTS" --sign - "$k_macho"
+    done < <(find "$APP/Contents/Resources/klang" -type f -exec file -F $'\t' {} + | awk -F'\t' '$2 ~ /Mach-O.*(executable|dynamically linked shared library|bundle)/ {print $1}')
+  fi
   codesign --force --entitlements "$ENTITLEMENTS" --sign - --identifier com.kense.kcode.engine "$APP/Contents/MacOS/KCode Engine"
   codesign --force --entitlements "$ENTITLEMENTS" --sign - "$APP"
 fi
-codesign --verify --strict --verbose=2 "$APP"
+# Ensure every Mach-O executable/library inside the bundle matches ARCH and has no unexpected unsigned binary.
+while IFS= read -r macho; do
+  [[ -n "$macho" ]] || continue
+  [[ $(lipo -archs "$macho") == "$ARCH" ]] || die "Unexpected Mach-O architecture in bundle: $macho"
+  if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+    codesign -dv "$macho" 2>&1 | grep -q 'flags=.*runtime' || die "Hardened Runtime missing on $macho"
+  fi
+done < <(find "$APP/Contents" -type f -exec file -F $'\t' {} + | awk -F'\t' '$2 ~ /Mach-O.*(executable|dynamically linked shared library|bundle)/ {print $1}')
+codesign --verify --deep --strict --verbose=2 "$APP"
 
 notarize() {
   if [[ -n "${NOTARY_PROFILE:-}" ]]; then
@@ -210,13 +257,18 @@ notarize() {
 NOTARIZE=false
 [[ -n "${NOTARY_PROFILE:-}" ]] && NOTARIZE=true
 [[ -n "${NOTARY_KEY_PATH:-}" && -n "${NOTARY_KEY_ID:-}" && -n "${NOTARY_ISSUER_ID:-}" ]] && NOTARIZE=true
+if $NOTARIZE && [[ -z "${CODESIGN_IDENTITY:-}" ]]; then
+  die "Notarization requires CODESIGN_IDENTITY (Developer ID Application)"
+fi
 
 if $NOTARIZE; then
+  "$APP/Contents/MacOS/kcode" --verify-package
   ZIP="$OUT_DIR/kcode-notarize.zip"
   ditto -c -k --keepParent "$APP" "$ZIP"
   notarize "$ZIP"
   rm -f "$ZIP"
   xcrun stapler staple "$APP"
+  xcrun stapler validate "$APP"
 fi
 
 tar -czf "$APP_TARBALL" -C "$OUT_DIR" KCode.app
@@ -264,8 +316,14 @@ dmgbuild.build_dmg(
 )
 PY
 rm -f "$BG_TIFF"
+if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+  codesign --force --timestamp --sign "$CODESIGN_IDENTITY" --identifier com.kense.kcode.dmg "$DMG"
+  codesign --verify --strict "$DMG"
+fi
 if $NOTARIZE; then
   notarize "$DMG"
   xcrun stapler staple "$DMG"
+  xcrun stapler validate "$DMG"
 fi
+(cd "$OUT_DIR" && shasum -a 256 "$(basename "$DMG")" >"$(basename "$DMG").sha256")
 echo "packaged: $DMG"

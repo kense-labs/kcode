@@ -26,6 +26,7 @@ local Draft = require("@self/draft_text")
 local Layout = require("@self/composer_layout")
 local ComposerMotion = require("@self/composer_motion")
 local EditorMenu = require("@self/editor_menu")
+local History = require("@self/composer_history")
 local ComposerAtoms = require("@self/composer_atoms")
 
 type ViewGeometry = {
@@ -104,9 +105,13 @@ export type Props = {
 	on_reach: ((reach: string) -> ())?,
 	reach: State<string?>?,
 	reach_default: (() -> string?)?,
+	history: History.Source?,
 	on_send: ((text: string) -> ())?,
 	on_stop: (() -> ())?,
 	on_escape: (() -> boolean)?,
+	goal: (() -> any)?,
+	actions_agent: (() -> string?)?,
+	on_mcp: (() -> ())?,
 	on_attach: (() -> ())?,
 	menus_below: (boolean | () -> boolean)?,
 	project: State<string?>?,
@@ -625,7 +630,7 @@ local function fixed_work_in(corridor: Menu.Corridor, fixed: () -> Fixed?, on_re
 	return ui.column { w_full = true, gap = "$kcode.list.gap", table.unpack(rows) }
 end
 
-local function ring(used: number | () -> number, usage: (() -> Usage?)?, side: () -> string): Node
+local function ring(used: number | () -> number, usage: (() -> Usage?)?, side: () -> string, expanded: State<boolean>?): Node
 	local function fraction(): number
 		if usage then
 			return context_usage.fraction(usage()) or 0
@@ -642,8 +647,12 @@ local function ring(used: number | () -> number, usage: (() -> Usage?)?, side: (
 			hover = { bg = "$hover" },
 			focusable = usage ~= nil,
 			label = locale.t("ds.composer.context_used"),
-			tooltip = if usage then context_usage.Card { usage = usage } else nil,
-			tooltip_placement = if at then { side = at, align = "end", offset = 8 } else nil,
+			cursor = if usage then "pointer" else nil,
+			on_click = if expanded then function()
+				expanded:set(not expanded:peek())
+			end else nil,
+			tooltip = if usage and at ~= "expanded" then context_usage.Card { usage = usage } else nil,
+			tooltip_placement = if at and at ~= "expanded" then { side = at, align = "end", offset = 8 } else nil,
 			tooltip_delay = 150,
 			context_usage.Ring { fraction = fraction },
 		}
@@ -651,7 +660,9 @@ local function ring(used: number | () -> number, usage: (() -> Usage?)?, side: (
 	if not usage then
 		return build(nil)
 	end
-	return ui.presence(side, build)
+	return ui.presence(function(): string
+		return if expanded and expanded:get() then "expanded" else side()
+	end, build)
 end
 
 type Place = {
@@ -960,6 +971,9 @@ return ui.component(function(props: Props): Node
 		end
 		value:set("")
 	end
+	local history = if props.history then History.bind(props.history, value, field, function()
+		return metrics.result:peek().width
+	end) else nil
 	local function send()
 		if spoken and spoken.before_send() then
 			return
@@ -975,6 +989,34 @@ return ui.component(function(props: Props): Node
 		if access_blocked() then
 			return
 		end
+		if props.actions_agent and props.actions_agent() == "codex" then
+			local mode, args = string.match(text, "^/([^%s]+)%s*(.*)$")
+			local warning: string? = nil
+			if mode == "goal" then
+				if has_cargo() then
+					warning = "ds.composer.actions.attachments"
+				elseif args == "" then
+					warning = "ds.composer.actions.objective"
+				elseif args == "--budget" or string.match(args, "^%-%-budget%s") then
+					local n, objective = string.match(args, "^%-%-budget%s+([1-9]%d*)%s*(.*)$")
+					if not n or #n > 15 or not string.match(args, "^%-%-budget%s+%d+%s") then
+						warning = "ds.composer.actions.invalid"
+					elseif objective == "" then
+						warning = "ds.composer.actions.objective"
+					end
+				end
+			elseif (mode == "debug" or mode == "multi" or mode == "ask") and args == "" then
+				warning = "ds.composer.actions.task"
+			end
+			if warning then
+				require("@self/toast").show { title = locale.t(warning), tone = "warning" }
+				return
+			end
+			if props.plan and (mode == "goal" or mode == "debug" or mode == "multi" or mode == "ask") then
+				props.plan:set(false)
+			end
+		end
+		if history then history.reset() end
 		if props.on_send then
 			props.on_send(text)
 		end
@@ -1104,6 +1146,21 @@ return ui.component(function(props: Props): Node
 		end
 	end
 
+	local function plus(toggle: (() -> ())?): Node
+		return Button {
+			tone = "secondary",
+			shape = "pill",
+			size = "sm",
+			icon = true,
+			label = locale.t("ds.composer.attach"),
+			disabled = disabled,
+			on_click = toggle,
+			Icon { name = "plus", size = 18 },
+		}
+	end
+	local actions = if props.actions_agent
+		then require("@self/composer_actions")(props, field, pill_w, plus)
+		else plus(props.on_attach)
 	local attach = ui.show(dictating, Button {
 		tone = "secondary",
 		shape = "pill",
@@ -1112,16 +1169,7 @@ return ui.component(function(props: Props): Node
 		label = locale.t("ds.composer.cancel_dictation"),
 		on_click = props.on_cancel_dictation,
 		Icon { name = "close", size = 16 },
-	}, Button {
-		tone = "secondary",
-		shape = "pill",
-		size = "sm",
-		icon = true,
-		label = locale.t("ds.composer.attach"),
-		disabled = disabled,
-		on_click = props.on_attach,
-		Icon { name = "plus", size = 18 },
-	})
+	}, actions)
 	local function side(): string
 		local below = props.menus_below
 		local on = if type(below) == "function" then below() else below == true
@@ -1937,6 +1985,11 @@ return ui.component(function(props: Props): Node
 					if m.keys(e) then
 						return true
 					end
+					if history and (e.key == "ArrowUp" or e.key == "ArrowDown")
+						and not (e.cmd or e.ctrl or e.alt or e.shift or asking() or dictating() or has_cargo())
+						and (not props.atoms or #ComposerAtoms.live(props.atoms) == 0) then
+						return history.move(e.key == "ArrowUp")
+					end
 					local q = question()
 					if q then
 						local d = string.match(e.key, "^(%d)$")
@@ -2061,6 +2114,7 @@ return ui.component(function(props: Props): Node
 			else nil,
 	}
 
+	local context_open = ui.use_state(false)
 	local footer: Node? = nil
 	local footer_on_tray: (() -> boolean)? = nil
 	do
@@ -2309,7 +2363,7 @@ return ui.component(function(props: Props): Node
 					then ui.show(function(): boolean
 						local u = (props.usage :: () -> Usage?)()
 						return u ~= nil and u.window ~= nil and u.window > 0
-					end, ring(0, props.usage, side))
+					end, ring(0, props.usage, side, context_open))
 					elseif props.context then ring(props.context, nil, side)
 					else nil,
 			},
@@ -2454,7 +2508,25 @@ return ui.component(function(props: Props): Node
 					return if material.see_through() then "$kcode.composer.rest" else "$kcode.composer.shadow"
 				end,
 			},
-			ui.column { ref = deck_size, w_full = true, shrink = 0, trays },
+			ui.column {
+				ref = deck_size, w_full = true, shrink = 0,
+				trays,
+				if props.goal then require("@self/composer_goal")(props.goal) else nil,
+				if props.usage then ui.show(function(): boolean
+					if not context_open:get() then
+						return false
+					end
+					local u = (props.usage :: () -> Usage?)()
+					return u ~= nil and u.window ~= nil and u.window > 0
+				end, function(): Node
+					return context_usage.Card {
+						usage = props.usage :: () -> Usage?,
+						collapse = function()
+							context_open:set(false)
+						end,
+					}
+				end) else nil,
+			},
 			ui.popover(m.popover(surface)),
 		},
 		ui.column { ref = footer_size, w_full = true, shrink = 0, footer },

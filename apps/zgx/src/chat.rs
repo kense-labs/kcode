@@ -537,7 +537,8 @@ struct LetGo {
     built: HashMap<Rc<str>, Built>,
     built_model: Option<Option<String>>,
     context: Option<f64>,
-    context_usage: (Option<f64>, Option<f64>),
+    thread_goal: Option<kcode_proto::ThreadGoal>,
+    context_usage: kcode_proto::ContextUsage,
 }
 
 const LET_GO_KEPT: std::time::Duration = std::time::Duration::from_secs(600);
@@ -888,7 +889,8 @@ struct Open {
     older_todo: Option<(usize, Json)>,
     heard: bool,
     context: Option<f64>,
-    context_usage: (Option<f64>, Option<f64>),
+    thread_goal: Option<kcode_proto::ThreadGoal>,
+    context_usage: kcode_proto::ContextUsage,
     queue: Vec<Json>,
     waiting: Vec<Json>,
     session_seen: Json,
@@ -1465,13 +1467,13 @@ impl Chats {
         if !old.heard || old.stepping {
             return;
         }
-        let Open { id, entries, older_todo, built, built_model, context, context_usage, .. } = old;
+        let Open { id, entries, older_todo, built, built_model, context, thread_goal, context_usage, .. } = old;
         let bytes = let_go_weight(&entries, &built);
         kept.retain(|held| held.id != id);
         if keeping_chats() && bytes > LET_GO_BYTES {
             return;
         }
-        kept.push(LetGo { at: std::time::Instant::now(), bytes, id, entries, older_todo, built, built_model, context, context_usage });
+        kept.push(LetGo { at: std::time::Instant::now(), bytes, id, entries, older_todo, built, built_model, context, thread_goal, context_usage });
         prune_let_go(&mut kept);
         eprintln!(
             "kcode-zgx: chat: kept chats let go of: {}, {:.1} MB",
@@ -1502,6 +1504,7 @@ impl Chats {
             older_todo: held.older_todo,
             heard: true,
             context: held.context,
+            thread_goal: held.thread_goal,
             context_usage: held.context_usage,
             built: held.built,
             built_model: held.built_model,
@@ -3393,11 +3396,6 @@ impl View {
         let applied = 'applied: {
             let mut slot = self.open.borrow_mut();
             let Some(open) = slot.as_mut() else { return };
-            if let Some(usage) = frame.get("contextUsage").filter(|u| !u.is_null()) {
-                let (tokens, window) = (usage["tokens"].as_f64(), usage["window"].as_f64());
-                open.context = tokens.zip(window).filter(|(_, w)| *w > 0.).map(|(t, w)| (t / w).min(1.));
-                open.context_usage = (tokens, window);
-            }
             let mut waiting = false;
             if open.has_whole && frame["since"].as_bool() == Some(true) {
                 open.has_whole = false;
@@ -3476,9 +3474,42 @@ impl View {
             }
             result
         };
+        // Usage can arrive after the last row, or alongside a text-only delta.
+        // Commit it only after accepting the frame and publish even on a quiet delta.
+        let mut usage_changed = false;
+        if applied.is_ok()
+            && let Some(raw) = frame.get("threadGoal")
+            && let Ok(goal) = serde_json::from_value::<Option<kcode_proto::ThreadGoal>>(raw.clone())
+            && let Some(open) = self.open.borrow_mut().as_mut()
+            && open.thread_goal != goal
+        {
+            open.thread_goal = goal;
+            usage_changed = true;
+        }
+        if applied.is_ok() && let Some(raw) = frame.get("contextUsage") {
+            let usage = if raw.is_null() {
+                Some(kcode_proto::ContextUsage::default())
+            } else {
+                serde_json::from_value(raw.clone()).ok()
+            };
+            if let Some(usage) = usage
+                && let Some(open) = self.open.borrow_mut().as_mut()
+                && usage != open.context_usage
+            {
+                open.context = usage.fraction().map(|f| f.min(1.));
+                open.context_usage = usage;
+                usage_changed = true;
+            }
+        }
         match applied {
-            Ok(Change::Quiet) => {}
-            Ok(Change::Words) => self.publish_draft(),
+            Ok(change @ (Change::Quiet | Change::Words)) => {
+                if matches!(change, Change::Words) {
+                    self.publish_draft();
+                }
+                if usage_changed {
+                    self.publish_session();
+                }
+            }
             Ok(Change::Rows) => {
                 if self.long_to_build(&frame) {
                     self.build_in_steps();
@@ -7211,8 +7242,10 @@ fn session_value(chats: &Chats, open: &Open, offline: bool) -> Value {
         ("running", Value::Bool(live)),
         ("steers", Value::Bool(chats.steers(harness))),
         ("context", open.context.map(Value::Num).unwrap_or(Value::Nil)),
-        ("context_tokens", open.context_usage.0.map(Value::Num).unwrap_or(Value::Nil)),
-        ("context_window", open.context_usage.1.map(Value::Num).unwrap_or(Value::Nil)),
+        ("thread_goal", open.thread_goal.as_ref().map(|goal| json_value(json!(goal))).unwrap_or(Value::Nil)),
+        ("context_tokens", open.context_usage.tokens.map(|n| Value::Num(n as f64)).unwrap_or(Value::Nil)),
+        ("context_window", open.context_usage.window.map(|n| Value::Num(n as f64)).unwrap_or(Value::Nil)),
+        ("context_breakdown", open.context_usage.breakdown.map(|b| json_value(json!(b))).unwrap_or(Value::Nil)),
         ("ask", ask),
         ("queue", Value::List(queue.into())),
         ("waiting", waiting_value(&open.waiting)),
@@ -10043,6 +10076,80 @@ mod tests {
         assert_eq!(super::sum_of(&a), 0xec67_0b99_244f_a276);
         assert_eq!(super::sum_of(&b), super::sum_of(&a));
         assert_eq!(super::order_sum(["a", "b"]), 0xab40_d782_0d40_8076);
+    }
+
+    #[test]
+    fn context_usage_publishes_without_a_new_message() {
+        use zgx_script::{ScriptHost, Value, testing::TestApp};
+        let app = TestApp::new(|runtime| ScriptHost::inline(runtime, "app", "return ui.text { 'x' }"));
+        let view = super::lane_view(&app.host, "usage");
+        *view.open.borrow_mut() = Some(super::Open { id: "c".into(), ..Default::default() });
+        let session = || view.session.signal().with_untracked(Clone::clone);
+        view.heard_frame(json!({"reset": [{"id":"a", "role":"assistant", "status":"streaming",
+            "parts":[{"kind":"text","id":"t","text":"Hi"}]}]}));
+        view.heard_frame(json!({"count":1,"contextUsage":{"tokens":96489,"window":200000,
+            "breakdown":{"cachedInput":95672,"input":473,"reasoning":14,"output":330}}}));
+        let current = session();
+        assert_eq!(current.field("context_tokens"), Some(&Value::Num(96489.)));
+        let details = current.field("context_breakdown").unwrap();
+        assert_eq!(details.field("cachedInput"), Some(&Value::Num(95672.)));
+        view.heard_frame(json!({"count":1,"append":[{"entry":"a","part":"t","text":"!","len":3}],
+            "contextUsage":{"tokens":20,"window":100}}));
+        assert_eq!(session().field("context_tokens"), Some(&Value::Num(20.)));
+        assert!(!session().field("context_breakdown").is_some_and(Value::truthy));
+        view.heard_frame(json!({"count":1,"threadGoal":{"objective":"tests","status":"active",
+            "tokenBudget":300,"tokensUsed":110,"timeUsedSeconds":7}}));
+        let current = session();
+        assert_eq!(current.field("thread_goal").unwrap().field("tokensUsed"), Some(&Value::Num(110.)));
+        assert_eq!(current.field("context_tokens"), Some(&Value::Num(20.)));
+        view.heard_frame(json!({"count":1,"threadGoal":null}));
+        assert!(!session().field("thread_goal").is_some_and(Value::truthy));
+        view.heard_frame(json!({"count":1,"contextUsage":null}));
+        assert!(!session().field("context_tokens").is_some_and(Value::truthy));
+    }
+
+    #[test]
+    fn desktop_bounded_snapshot_sequences() {
+        use zgx_script::{ScriptHost, Value, testing::TestApp};
+        let app = TestApp::new(|runtime| ScriptHost::inline(runtime, "app", "return ui.text { 'x' }"));
+        let view = super::lane_view(&app.host, "snapshot-sequences");
+        // Two successive frames. Each field may be omitted, cleared, malformed, or set.
+        // Invalid counts must trigger resubscription without publishing either field.
+        for sequence in 0..1024 {
+            *view.open.borrow_mut() = Some(super::Open { id: "c".into(), ..Default::default() });
+            view.heard_frame(json!({"reset": [], "threadGoal": null, "contextUsage": null}));
+            let (mut goal, mut usage) = (None, None);
+            for step in 0..2 {
+                let code = (sequence >> (5 * step)) & 31;
+                let rejected = code & 16 != 0;
+                let mut frame = json!({"count": if rejected { 1 } else { 0 }});
+                let n = 13 + step;
+                for (field, kind, expected) in [
+                    ("threadGoal", code & 3, &mut goal),
+                    ("contextUsage", (code >> 2) & 3, &mut usage),
+                ] {
+                    frame[field] = match kind {
+                        0 => continue,
+                        1 => Json::Null,
+                        2 => json!("malformed"),
+                        _ if field == "threadGoal" => json!({"objective":"work","status":"active",
+                            "tokensUsed":n,"timeUsedSeconds":2}),
+                        _ => json!({"tokens":n,"window":100}),
+                    };
+                    if !rejected && kind != 2 {
+                        *expected = (kind == 3).then_some(Value::Num(n as f64));
+                    }
+                }
+                let generation = view.generation.get();
+                view.heard_frame(frame);
+                assert_eq!(view.generation.get() != generation, rejected);
+                let session = view.session.signal().with_untracked(Clone::clone);
+                assert_eq!(session.field("thread_goal").and_then(|g| g.field("tokensUsed")),
+                    goal.as_ref(), "sequence {sequence} step {step}");
+                assert_eq!(session.field("context_tokens").filter(|v| v.truthy()),
+                    usage.as_ref(), "sequence {sequence} step {step}");
+            }
+        }
     }
 
     #[test]

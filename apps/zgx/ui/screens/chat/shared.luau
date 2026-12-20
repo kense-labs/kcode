@@ -454,6 +454,30 @@ function M.insert_cargo_chips(items: { any }, target: { text: State<string>, ato
 	end
 end
 
+function M.insert_skill(name: string, link: string?)
+	local token = `${name}`
+	local next_text = M.text:peek()
+	local next_atoms = ComposerAtoms.live(M.atoms)
+	if type(link) == "string" and link ~= "" then
+		local spec = ComposerAtoms.from_mention({
+			value = name,
+			label = name,
+			icon = "magic-stick",
+			link = link,
+		}, "$", token)
+		if spec then
+			local caret_byte
+			next_text, next_atoms, caret_byte = ComposerAtoms.splice_insert(next_text, next_atoms, #next_text, #next_text, spec, true)
+			ComposerAtoms.apply(M.text, M.atoms, next_text, next_atoms, nil, caret_byte)
+			M.focus:add(1)
+			return
+		end
+	end
+	local prefix = if next_text ~= "" and not string.match(next_text, "%s$") then `{next_text} ` else next_text
+	ComposerAtoms.apply(M.text, M.atoms, `{prefix}{token} `, next_atoms)
+	M.focus:add(1)
+end
+
 function M.attach_files(files: { any }, key: string?): { any }
 	local added: { any } = {}
 	for _, f in files do

@@ -641,6 +641,8 @@ function M.code(spec: { [string]: any }): Highlighter
 					color = nil
 				elseif naming then
 					color = if defs[naming] then C["function"] else C.type
+				elseif spec.namespaces and after == COLON and byte(line, e + 2) == COLON then
+					color = C.type
 				elseif keywords[key] then
 					color = C.keyword
 				elseif constants[key] then

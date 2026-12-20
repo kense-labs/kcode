@@ -26,9 +26,11 @@ function M.solid_theme(): { [string]: any }?
 		["kcode.island.tint"] = "$kcode.menu.solid",
 		["kcode.island.blur"] = 0,
 	}
-	if ui.theme.get("kcode.solid.secondary") ~= nil then
-		out["text.secondary"] = "$kcode.solid.secondary"
-		out["text.tertiary"] = "$kcode.solid.tertiary"
+	local solid_secondary = "kcode.solid.secondary"
+	local solid_tertiary = "kcode.solid.tertiary"
+	if ui.theme.get(solid_secondary) ~= nil then
+		out["text.secondary"] = "$" .. solid_secondary
+		out["text.tertiary"] = "$" .. solid_tertiary
 	end
 	return out
 end

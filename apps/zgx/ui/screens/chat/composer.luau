@@ -1103,6 +1103,10 @@ local function Composer(): Node
 				end
 			end,
 			keep = "chat",
+			history = function()
+				local s = open()
+				return if s and not editing:get() then s.id else nil, store.messages
+			end,
 			toolbar_id = "composer-toolbar",
 			open_model = shared.open_model,
 			model_open = model_open,
@@ -1160,7 +1164,7 @@ local function Composer(): Node
 				if not s or (s.context_tokens == nil and s.context_window == nil) then
 					return nil
 				end
-				return { tokens = s.context_tokens, window = s.context_window }
+				return { tokens = s.context_tokens, window = s.context_window, breakdown = s.context_breakdown }
 			end,
 			over_art = function(): boolean
 				return shown_new() and art.showing:get()
@@ -1192,6 +1196,12 @@ local function Composer(): Node
 			cargo = shared.cargo,
 			on_remove_cargo = shared.remove_cargo,
 			cargo_chip = Carried.chip_spec,
+			goal = function()
+				local s = open()
+				return if s then s.thread_goal else nil
+			end,
+			actions_agent = if completions then completions.agent else nil,
+			on_mcp = function() route.settings("mcp") end,
 			on_attach = function()
 				ui.open_files({ title = ui.t("chat.composer.attach_files"):get(), multiple = true }):after(function(files: any)
 					if files and #files > 0 then

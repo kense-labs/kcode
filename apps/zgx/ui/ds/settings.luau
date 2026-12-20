@@ -224,7 +224,7 @@ function M.Each(list: State<{ any }>, row: (item: any, i: number, now: State<any
 						function(): boolean
 							return not first(item)
 						end,
-						M.Rule()
+						M.Rule
 					),
 					if opts.wash then CatalogRow { row = row(item, i, now) } else row(item, i, now),
 				}
@@ -330,7 +330,7 @@ function M.EachList(list: State<{ any }>, row: (item: any, i: State<number>, now
 							function(): boolean
 								return i:get() > 1
 							end,
-							M.Rule()
+							M.Rule
 						),
 						row(item, i, now),
 					}
@@ -826,7 +826,7 @@ function M.Catalog(props: CatalogProps): Node
 				w_full = true,
 				ui.show(function(): boolean
 					return not first(item)
-				end, M.Rule()),
+				end, M.Rule),
 				CatalogRow { row = props.row(item, i, now) },
 			}
 		end, { key = key, w_full = true })

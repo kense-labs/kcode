@@ -8,9 +8,46 @@ export type Target = { chat: string?, space: string?, device: string?, path: str
 
 local CATALOGS = ui.state("chat_invocations", {} :: { [string]: Catalog })
 local PICKS = ui.state("chat_invocation_picks", {} :: { [string]: string })
+local BUILTINS = ui.state("chat_builtin_skills", { state = "idle" :: "idle" | "loading" | "ready" | "failed", rows = {} :: { Row } })
 
 M.read = function(harness: string, target: Target): any
 	return ui.call("chat.invocations", { harness = harness, target = target })
+end
+
+M.read_builtins = function(): any
+	return ui.call("chat.builtin_skills", {})
+end
+
+function M.load_builtins()
+	local now = BUILTINS:peek()
+	if now.state == "loading" or now.state == "ready" then
+		return
+	end
+	BUILTINS:set { state = "loading", rows = now.rows }
+	local ok, promise = pcall(M.read_builtins)
+	if not ok or not promise then
+		BUILTINS:set { state = "failed", rows = now.rows }
+		return
+	end
+	promise:after(function(got: any)
+		local rows = if type(got) == "table" and type(got.rows) == "table" then got.rows else {}
+		BUILTINS:set { state = "ready", rows = rows }
+	end, function()
+		BUILTINS:set { state = "failed", rows = now.rows }
+	end)
+end
+
+function M.builtins(): { Row }
+	return BUILTINS:get().rows
+end
+
+function M.builtin(name: string): Row?
+	for _, r in BUILTINS:peek().rows do
+		if r.kind == "skill" and r.name == name then
+			return r
+		end
+	end
+	return nil
 end
 
 function M.key(harness: string?, target: Target?): string?
@@ -25,9 +62,7 @@ function M.key(harness: string?, target: Target?): string?
 end
 
 local function put(key: string, catalog: Catalog)
-	local now = table.clone(CATALOGS:peek())
-	now[key] = catalog
-	CATALOGS:set(now)
+	CATALOGS:set_key({ key }, catalog)
 end
 
 function M.load(harness: string, target: Target)
@@ -77,6 +112,11 @@ function M.skill_of(link: string, harness: string?, target: Target?): string?
 			return r.name
 		end
 	end
+	for _, r in BUILTINS:get().rows do
+		if r.kind == "skill" and r.name == name then
+			return r.name
+		end
+	end
 	return nil
 end
 
@@ -87,6 +127,41 @@ function M.catalog(key: string?): Catalog?
 	return CATALOGS:get()[key]
 end
 
+local BUILTIN_SKILL_I18N: { [string]: { title: string, summary: string } } = {
+	["k-init"] = { title = "settings.orchestration.skills.items.k-init.title", summary = "settings.orchestration.skills.items.k-init.summary" },
+	["k-goal"] = { title = "settings.orchestration.skills.items.k-goal.title", summary = "settings.orchestration.skills.items.k-goal.summary" },
+	["k-plan"] = { title = "settings.orchestration.skills.items.k-plan.title", summary = "settings.orchestration.skills.items.k-plan.summary" },
+	["k-task"] = { title = "settings.orchestration.skills.items.k-task.title", summary = "settings.orchestration.skills.items.k-task.summary" },
+	["k-go"] = { title = "settings.orchestration.skills.items.k-go.title", summary = "settings.orchestration.skills.items.k-go.summary" },
+	["k-loop"] = { title = "settings.orchestration.skills.items.k-loop.title", summary = "settings.orchestration.skills.items.k-loop.summary" },
+	["k-yolo"] = { title = "settings.orchestration.skills.items.k-yolo.title", summary = "settings.orchestration.skills.items.k-yolo.summary" },
+	["k-status"] = { title = "settings.orchestration.skills.items.k-status.title", summary = "settings.orchestration.skills.items.k-status.summary" },
+	["k-progress"] = { title = "settings.orchestration.skills.items.k-progress.title", summary = "settings.orchestration.skills.items.k-progress.summary" },
+	["k-review"] = { title = "settings.orchestration.skills.items.k-review.title", summary = "settings.orchestration.skills.items.k-review.summary" },
+	["k-wiki"] = { title = "settings.orchestration.skills.items.k-wiki.title", summary = "settings.orchestration.skills.items.k-wiki.summary" },
+	["k-clean"] = { title = "settings.orchestration.skills.items.k-clean.title", summary = "settings.orchestration.skills.items.k-clean.summary" },
+	["klang"] = { title = "settings.orchestration.skills.items.klang.title", summary = "settings.orchestration.skills.items.klang.summary" },
+}
+
+local function localized_skill_detail(r: Row): string?
+	local keys = BUILTIN_SKILL_I18N[r.name]
+	if keys then
+		local is_builtin_path = r.detail == ""
+			or string.find(r.detail, "builtin/skills/", 1, true) ~= nil
+			or string.find(r.detail, "builtin\\skills\\", 1, true) ~= nil
+		if is_builtin_path then
+			local title = ui.t(keys.title):get()
+			local summary = ui.t(keys.summary):get()
+			if title ~= "" and summary ~= "" then
+				return `{title} · {summary}`
+			elseif summary ~= "" then
+				return summary
+			end
+		end
+	end
+	return if r.detail ~= "" then r.detail else nil
+end
+
 function M.items(catalog: Catalog?, kind: "command" | "skill"): { any }?
 	if not catalog or (catalog.state == "loading" and #catalog.rows == 0) then
 		return nil
@@ -94,10 +169,11 @@ function M.items(catalog: Catalog?, kind: "command" | "skill"): { any }?
 	local out = {}
 	for _, r in catalog.rows do
 		if r.kind == kind then
+			local detail = if kind == "skill" then localized_skill_detail(r) else (if r.detail ~= "" then r.detail else nil)
 			table.insert(out, {
 				value = r.name,
 				label = r.label,
-				detail = if r.detail ~= "" then r.detail else nil,
+				detail = detail,
 				icon = if kind == "skill" then "magic-stick" else "command",
 				link = r.link,
 			})
@@ -110,9 +186,7 @@ function M.remember(item: any, trigger: string, token: string?)
 	if type(item) ~= "table" or type(item.link) ~= "string" or type(item.value) ~= "string" then
 		return
 	end
-	local now = table.clone(PICKS:peek())
-	now[token or (trigger .. item.value)] = item.link
-	PICKS:set(now)
+	PICKS:set_key({ token or (trigger .. item.value) }, item.link)
 end
 
 local BEFORE = "[%s%(%[{>]"

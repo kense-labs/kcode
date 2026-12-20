@@ -249,9 +249,7 @@ M.take_keys = ui.state("chat_lanes_take_keys", {} :: { [string]: boolean })
 M.starts = ui.state("chat_lanes_starts", {} :: { [string]: { project: string?, device: string? } })
 
 local function set_in(s: State<any>, key: string, value: any)
-	local now = table.clone(s:peek())
-	now[key] = value
-	s:set(now)
+	s:set_key({ key }, value)
 end
 
 function M.new_side_chat(session: string?, at: { project: string?, device: string? }?)
