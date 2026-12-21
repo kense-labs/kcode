@@ -240,7 +240,7 @@ while IFS= read -r macho; do
   [[ -n "$macho" ]] || continue
   [[ $(lipo -archs "$macho") == "$ARCH" ]] || die "Unexpected Mach-O architecture in bundle: $macho"
   if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
-    codesign -dv "$macho" 2>&1 | grep -q 'flags=.*runtime' || die "Hardened Runtime missing on $macho"
+    [[ $(codesign -dv "$macho" 2>&1) == *flags=*runtime* ]] || die "Hardened Runtime missing on $macho"
   fi
 done < <(find "$APP/Contents" -type f -exec file -F $'\t' {} + | awk -F'\t' '$2 ~ /Mach-O.*(executable|dynamically linked shared library|bundle)/ {print $1}')
 codesign --verify --deep --strict --verbose=2 "$APP"
