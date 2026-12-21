@@ -28,11 +28,6 @@ search.index(M.ID, ui.t("settings.orchestration.title"), ui.t("settings.orchestr
 		terms = ui.t("settings.orchestration.workflow.terms"),
 	},
 	{
-		key = "node_binding",
-		title = ui.t("settings.orchestration.inspector.title"),
-		terms = ui.t("settings.orchestration.inspector.terms"),
-	},
-	{
 		key = "builtin_skills",
 		title = ui.t("settings.orchestration.skills.title"),
 		terms = ui.t("settings.orchestration.skills.terms"),
@@ -40,6 +35,24 @@ search.index(M.ID, ui.t("settings.orchestration.title"), ui.t("settings.orchestr
 })
 
 local selected = ui.state("settings_orchestration_selected", "O" :: model.RoleId)
+local dialog_open = ui.state("settings_orchestration_dialog", false)
+local draft_harness = ui.state("settings_orchestration_draft_harness", model.AUTO)
+local draft_model = ui.state("settings_orchestration_draft_model", model.AUTO)
+
+local function open_node_dialog(role_id: model.RoleId)
+	selected:set(role_id)
+	local bindings = prefs.orchestration_bindings:peek()
+	local entry = if type(bindings) == "table" then bindings[role_id] else nil
+	local h = if type(entry) == "table" and type(entry.harness) == "string" and entry.harness ~= ""
+		then entry.harness
+		else model.AUTO
+	local m = if type(entry) == "table" and type(entry.model) == "string" and entry.model ~= ""
+		then entry.model
+		else model.AUTO
+	draft_harness:set(h)
+	draft_model:set(m)
+	dialog_open:set(true)
+end
 
 local POLICY_TONE: { [model.WritePolicy]: ds.Tone? } = {
 	orchestrate_only = "accent",
@@ -459,7 +472,7 @@ local function workflow_node(role: model.RoleSpec): Node
 				hovered:set(inside)
 			end,
 			on_click = function()
-				selected:set(role.id)
+				open_node_dialog(role.id)
 			end,
 			ui.row {
 				w_full = true,
@@ -694,18 +707,26 @@ local function workflow_canvas(): Node
 	)
 end
 
-local function harness_selector(): Node
-	local function current_value(): string
-		local role_id = selected:get()
-		local bindings = prefs.orchestration_bindings:get()
-		local entry = if type(bindings) == "table" then bindings[role_id] else nil
-		if type(entry) == "table" and type(entry.harness) == "string" and entry.harness ~= "" then
-			return entry.harness
-		end
-		return model.AUTO
+local function node_dialog(): Node
+	local function current_role(): model.RoleSpec
+		return (model.by_id(selected:get()) or model.ROLES[1]) :: model.RoleSpec
 	end
 
-	local function options(): { any }
+	local function draft_bindings(): model.Bindings
+		local role_id = selected:get()
+		local next_b = model.set_harness({}, role_id, draft_harness:get())
+		return model.set_model(next_b, role_id, draft_model:get(), chat.catalog:get())
+	end
+
+	local function draft_res(): model.ResolvedNode
+		return model.resolve_node(selected:get(), draft_bindings(), chat.catalog:get(), agents.now:get())
+	end
+
+	local function draft_has_custom(): boolean
+		return draft_harness:get() ~= model.AUTO or draft_model:get() ~= model.AUTO
+	end
+
+	local function harness_options(): { any }
 		local role_id = selected:get()
 		local cat = chat.catalog:get()
 		local ag = agents.now:get()
@@ -733,7 +754,7 @@ local function harness_selector(): Node
 				description = ui.t("settings.orchestration.inspector.model_count", { count = #h_models }):get(),
 			})
 		end
-		local saved = current_value()
+		local saved = draft_harness:get()
 		if saved ~= model.AUTO and not seen[saved] then
 			table.insert(out, {
 				value = saved,
@@ -745,52 +766,19 @@ local function harness_selector(): Node
 		return out
 	end
 
-	return ui.component(function(): Node
-		local chosen = ui.use_state(current_value())
-		ui.effect(function()
-			local v = current_value()
-			if v ~= chosen:peek() then
-				chosen:set(v)
-			end
-		end)
-		return ui.div {
-			id = "orchestration-harness-select",
-			ds.Select {
-				value = chosen,
-				name = ui.t("settings.orchestration.inspector.harness_label"),
-				w = 220,
-				options = options,
-				on_change = function(v: string)
-					local role_id = selected:peek()
-					prefs.orchestration_bindings:set(model.set_harness(prefs.orchestration_bindings:peek(), role_id, v))
-				end,
-			},
-		}
-	end)()
-end
-
-local function model_selector(): Node
-	local function current_value(): string
-		local role_id = selected:get()
-		local bindings = prefs.orchestration_bindings:get()
-		local entry = if type(bindings) == "table" then bindings[role_id] else nil
-		if type(entry) == "table" and type(entry.model) == "string" and entry.model ~= "" then
-			return entry.model
-		end
-		return model.AUTO
-	end
-
-	local function options(): { any }
+	local function model_options(): { any }
 		local role_id = selected:get()
 		local cat = chat.catalog:get()
 		local ag = agents.now:get()
-		local bindings = prefs.orchestration_bindings:get()
-		local entry = if type(bindings) == "table" then bindings[role_id] else nil
-		local pinned_harness = if type(entry) == "table" and type(entry.harness) == "string" and entry.harness ~= ""
-			then entry.harness
-			else nil
+		local cur_h = draft_harness:get()
+		local pinned_harness = if cur_h ~= model.AUTO and cur_h ~= "" then cur_h else nil
 
-		local default_res = model.resolve_node(role_id, if pinned_harness then { [role_id] = { harness = pinned_harness } } else nil, cat, ag)
+		local default_res = model.resolve_node(
+			role_id,
+			if pinned_harness then { [role_id] = { harness = pinned_harness } } else nil,
+			cat,
+			ag
+		)
 		local auto_desc = if default_res.model_label
 			then ui.t("settings.orchestration.inspector.auto_model_desc", { model = default_res.model_label }):get()
 			else ui.t("settings.orchestration.status.unavailable"):get()
@@ -824,7 +812,7 @@ local function model_selector(): Node
 			end
 		end
 
-		local saved = current_value()
+		local saved = draft_model:get()
 		if saved ~= model.AUTO and not seen[saved] then
 			table.insert(out, {
 				value = saved,
@@ -836,168 +824,199 @@ local function model_selector(): Node
 		return out
 	end
 
-	return ui.component(function(): Node
-		local chosen = ui.use_state(current_value())
-		ui.effect(function()
-			local v = current_value()
-			if v ~= chosen:peek() then
-				chosen:set(v)
+	local function harness_hint(): string
+		local res = draft_res()
+		if res.fallback_reason == "harness_unavailable" then
+			return ui.t("settings.orchestration.inspector.harness_fallback", {
+				configured = res.configured_harness or "",
+				active = res.harness_label or "",
+			}):get()
+		end
+		if res.status == "unavailable" then
+			return ui.t("settings.orchestration.inspector.no_harness"):get()
+		end
+		if res.status == "loading" then
+			return ui.t("common.loading"):get()
+		end
+		if res.configured_harness then
+			return ui.t("settings.orchestration.inspector.harness_custom", { harness = res.harness_label or res.configured_harness }):get()
+		end
+		return ui.t("settings.orchestration.inspector.harness_auto", { harness = res.harness_label or "" }):get()
+	end
+
+	local function model_hint(): string
+		local res = draft_res()
+		if res.fallback_reason == "model_missing" then
+			return ui.t("settings.orchestration.inspector.model_fallback", {
+				configured = res.configured_model or "",
+				active = res.model_label or "",
+			}):get()
+		end
+		if res.status == "unavailable" then
+			return ui.t("settings.orchestration.inspector.no_model"):get()
+		end
+		if res.status == "loading" then
+			return ui.t("common.loading"):get()
+		end
+		if not res.model_auto and res.model_label then
+			return ui.t("settings.orchestration.inspector.model_custom", { model = res.model_label }):get()
+		end
+		return ui.t("settings.orchestration.inspector.model_auto", {
+			harness = res.harness_label or "",
+			model = res.model_label or "",
+		}):get()
+	end
+
+	local function on_harness_change(v: string)
+		if v == model.AUTO then
+			draft_model:set(model.AUTO)
+			return
+		end
+		local cur_m = draft_model:peek()
+		if cur_m ~= model.AUTO then
+			local belongs = false
+			for _, m in model.models_for_harness(chat.catalog:peek(), v) do
+				if m.value == cur_m then
+					belongs = true
+					break
+				end
 			end
-		end)
-		return ui.div {
-			id = "orchestration-model-select",
-			ds.Select {
-				value = chosen,
-				name = ui.t("settings.orchestration.inspector.model_label"),
-				w = 220,
-				options = options,
-				on_change = function(v: string)
-					local role_id = selected:peek()
-					prefs.orchestration_bindings:set(model.set_model(prefs.orchestration_bindings:peek(), role_id, v, chat.catalog:peek()))
-				end,
-			},
-		}
-	end)()
-end
-
-local function node_inspector(): Node
-	local function current_role(): model.RoleSpec
-		return (model.by_id(selected:get()) or model.ROLES[1]) :: model.RoleSpec
-	end
-	local function current_res(): model.ResolvedNode
-		return resolved_of(selected:get())
-	end
-	local function has_custom(): boolean
-		return model.has_override(prefs.orchestration_bindings:get(), selected:get())
+			if not belongs then
+				draft_model:set(model.AUTO)
+			end
+		end
 	end
 
-	return search.anchor(
-		"node_binding",
-		ds.Settings.Group {
-			ui.row {
-				id = "orchestration-inspector-header",
+	local function on_model_change(v: string)
+		if v == model.AUTO or v == "" then
+			return
+		end
+		local role_id = selected:peek()
+		local next_b = model.set_model(model.set_harness({}, role_id, draft_harness:peek()), role_id, v, chat.catalog:peek())
+		local entry = next_b[role_id]
+		if entry and entry.harness and entry.harness ~= draft_harness:peek() then
+			draft_harness:set(entry.harness)
+		end
+	end
+
+	local function save_draft()
+		local role_id = selected:peek()
+		local next_b = model.set_harness(prefs.orchestration_bindings:peek(), role_id, draft_harness:peek())
+		next_b = model.set_model(next_b, role_id, draft_model:peek(), chat.catalog:peek())
+		prefs.orchestration_bindings:set(next_b)
+	end
+
+	return ds.Dialog {
+		open = dialog_open,
+		size = "md",
+		title = function(): string
+			local role = current_role()
+			return `{role.id} · {ui.t(role_name_key(role.id)):get()}`
+		end,
+		body = function(): string
+			return ui.t(role_duty_key(current_role().id)):get()
+		end,
+		confirm = {
+			label = ui.t("common.save"),
+			on_click = save_draft,
+		},
+		build = function(): Node
+			return ui.column {
+				id = "orchestration-node-dialog",
 				w_full = true,
-				px = "$space.4",
-				py = "$space.3",
-				gap = "$space.3",
-				items = "center",
-				ui.presence(function(): string
-					return current_role().id
-				end, function(): Node
-					return role_avatar(current_role(), 48, function(): boolean
-						return true
-					end)
-				end),
-				ui.column {
-					grow = 1,
-					min_w = 0,
-					gap = "$space.1",
-					ui.row {
-						items = "center",
-						gap = "$space.2",
-						flex_wrap = true,
-						ds.Badge {
-							function(): string
-								return current_role().id
-							end,
-							mono = true,
-							size = "sm",
-							tone = "accent",
-							look = "solid",
+				gap = "$space.4",
+				ui.row {
+					id = "orchestration-inspector-header",
+					w_full = true,
+					p = "$space.3",
+					gap = "$space.3",
+					items = "center",
+					rounded = "$radius.lg",
+					bg = "$surface.sunken",
+					border = 1,
+					border_color = "$border.subtle",
+					ui.presence(function(): string
+						return current_role().id
+					end, function(): Node
+						return role_avatar(current_role(), 40, function(): boolean
+							return true
+						end)
+					end),
+					ui.column {
+						grow = 1,
+						min_w = 0,
+						gap = "$space.1",
+						ui.row {
+							items = "center",
+							gap = "$kcode.space.tight",
+							flex_wrap = true,
+							ds.Badge {
+								function(): string
+									return ui.t(policy_key(current_role().write_policy)):get()
+								end,
+								tone = "neutral",
+								look = "soft",
+								size = "sm",
+							},
+							status_badge(draft_res),
 						},
-						ui.text {
-							function(): string
-								return ui.t(role_name_key(current_role().id)):get()
-							end,
-							literal = true,
-							text_size = "$font.size.md",
-							weight = "$font.weight.semibold",
-							color = "$text.primary",
+						ui.row {
+							w_full = true,
+							items = "center",
+							gap = "$kcode.space.tight",
+							binding_mark(draft_res),
+							ds.FadeText {
+								function(): string
+									return format_binding(draft_res())
+								end,
+								grow = 1,
+								min_w = 0,
+								text_size = "$font.size.sm",
+								color = "$text.secondary",
+							},
 						},
-						ds.Badge {
-							function(): string
-								return ui.t(policy_key(current_role().write_policy)):get()
-							end,
-							tone = "neutral",
-							look = "soft",
-							size = "sm",
-						},
-						status_badge(current_res),
 					},
-					ui.text {
-						function(): string
-							return ui.t(role_duty_key(current_role().id)):get()
+					ds.Button {
+						ui.t("settings.orchestration.inspector.reset_node"),
+						id = "orchestration-reset-node",
+						size = "sm",
+						tone = "secondary",
+						disabled = function(): boolean
+							return not draft_has_custom()
 						end,
-						literal = true,
-						text_size = "$font.size.sm",
-						color = "$text.secondary",
-						wrap = true,
+						on_click = function()
+							draft_harness:set(model.AUTO)
+							draft_model:set(model.AUTO)
+						end,
 					},
 				},
-				ds.Button {
-					ui.t("settings.orchestration.inspector.reset_node"),
-					id = "orchestration-reset-node",
-					size = "sm",
-					tone = "secondary",
-					disabled = function(): boolean
-						return not has_custom()
-					end,
-					on_click = function()
-						prefs.orchestration_bindings:set(model.reset_node(prefs.orchestration_bindings:peek(), selected:peek()))
-					end,
+				ui.div {
+					id = "orchestration-harness-select",
+					w_full = true,
+					ds.Select {
+						value = draft_harness,
+						label = ui.t("settings.orchestration.inspector.harness_label"),
+						hint = harness_hint,
+						w_full = true,
+						options = harness_options,
+						on_change = on_harness_change,
+					},
 				},
-			},
-			ds.Settings.Row {
-				label = ui.t("settings.orchestration.inspector.harness_label"),
-				description = function(): string
-					local res = current_res()
-					if res.fallback_reason == "harness_unavailable" then
-						return ui.t("settings.orchestration.inspector.harness_fallback", {
-							configured = res.configured_harness or "",
-							active = res.harness_label or "",
-						}):get()
-					end
-					if res.status == "unavailable" then
-						return ui.t("settings.orchestration.inspector.no_harness"):get()
-					end
-					if res.status == "loading" then
-						return ui.t("common.loading"):get()
-					end
-					if res.configured_harness then
-						return ui.t("settings.orchestration.inspector.harness_custom", { harness = res.harness_label or res.configured_harness }):get()
-					end
-					return ui.t("settings.orchestration.inspector.harness_auto", { harness = res.harness_label or "" }):get()
-				end,
-				control = harness_selector(),
-			},
-			ds.Settings.Row {
-				label = ui.t("settings.orchestration.inspector.model_label"),
-				description = function(): string
-					local res = current_res()
-					if res.fallback_reason == "model_missing" then
-						return ui.t("settings.orchestration.inspector.model_fallback", {
-							configured = res.configured_model or "",
-							active = res.model_label or "",
-						}):get()
-					end
-					if res.status == "unavailable" then
-						return ui.t("settings.orchestration.inspector.no_model"):get()
-					end
-					if res.status == "loading" then
-						return ui.t("common.loading"):get()
-					end
-					if not res.model_auto and res.model_label then
-						return ui.t("settings.orchestration.inspector.model_custom", { model = res.model_label }):get()
-					end
-					return ui.t("settings.orchestration.inspector.model_auto", {
-						harness = res.harness_label or "",
-						model = res.model_label or "",
-					}):get()
-				end,
-				control = model_selector(),
-			},
-		}
-	)
+				ui.div {
+					id = "orchestration-model-select",
+					w_full = true,
+					ds.Select {
+						value = draft_model,
+						label = ui.t("settings.orchestration.inspector.model_label"),
+						hint = model_hint,
+						w_full = true,
+						options = model_options,
+						on_change = on_model_change,
+					},
+				},
+			}
+		end,
+	}
 end
 
 local function launch_builtin_skill(skill_name: string)
@@ -1223,21 +1242,9 @@ function M.view(): Node
 				},
 			}
 		),
-		ds.Settings.Section {
-			title = ui.t("settings.orchestration.workflow.title"),
-			description = ui.t("settings.orchestration.workflow.description"),
-			workflow_canvas(),
-		},
-		ds.Settings.Section {
-			title = ui.t("settings.orchestration.inspector.title"),
-			description = ui.t("settings.orchestration.inspector.description"),
-			node_inspector(),
-		},
-		ds.Settings.Section {
-			title = ui.t("settings.orchestration.skills.title"),
-			description = ui.t("settings.orchestration.skills.description"),
-			builtin_skills_section(),
-		},
+		workflow_canvas(),
+		search.anchor("builtin_skills", builtin_skills_section()),
+		node_dialog(),
 		ui.div { h = 120, aria_hidden = true },
 	}
 end

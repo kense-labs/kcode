@@ -122,54 +122,79 @@ test("custom overrides and fallbacks handle missing models, offline harnesses, a
 	expect(model.count_overrides(model.reset_all())).to_be(0)
 end)
 
-test("Orchestration settings page renders the 7-billet workflow and lets users customize and reset nodes", function()
+test("Orchestration settings page renders the 7-billet workflow and configures nodes via a modal form dialog", function()
 	local app = open()
 	expect(app:state("shell_route_path")).to_be("/settings/orchestration")
 	expect(shows(app, PAGE, "Orchestration")).to_be(true)
-	expect(shows(app, PAGE, "Tactical command workflow")).to_be(true)
+	-- Red-boxed section headers are removed from the page layout.
+	expect(shows(app, PAGE, "Tactical command workflow")).to_be(false)
+	expect(shows(app, PAGE, "Selected node")).to_be(false)
+	expect(shows(app, PAGE, "Built-in Kburn skills")).to_be(false)
+	expect(app:has("#orchestration-node-dialog")).to_be(false)
 	for _, label in { "Task Force Commander", "Assault Leader", "Flank Recon", "Tactical Integrator", "Chief of Staff", "Tech Intel Specialist", "Field Archivist" } do
 		expect(shows(app, "#orchestration-workflow", label)).to_be(true)
 	end
 	expect(shows(app, "#orchestration-workflow", "7/7 ready")).to_be(true)
 	expect(shows(app, "#orchestration-workflow", "Claude · Opus")).to_be(true)
 
-	-- Select Assault Leader node and pin Claude + Opus.
+	-- Clicking Assault Leader opens its modal config dialog; Cancel discards draft edits.
 	app:click("#orchestration-node-B")
-	app:frames(15)
+	app:frames(20)
 	expect(app:state("settings_orchestration_selected")).to_be("B")
-	expect(shows(app, "#orchestration-inspector-header", "Assault Leader")).to_be(true)
+	expect(app:state("settings_orchestration_dialog")).to_be(true)
+	expect(app:has('role:dialog "B · Assault Leader"')).to_be(true)
+	expect(app:has("#orchestration-node-dialog")).to_be(true)
 
-	app:scroll("#settings", 600)
-	app:frames(10)
 	app:click("#orchestration-harness-select >> role:button")
 	app:frames(10)
 	app:click('role:menuitem "Claude"')
 	app:frames(15)
+	app:click('role:dialog "B · Assault Leader" >> role:button "Cancel"')
+	app:frames(20)
+	expect(app:state("settings_orchestration_dialog")).to_be(false)
 	local bindings = app:state("settings_orchestration_bindings") :: any
-	expect(bindings.B.harness).to_be("claude-code")
-	expect(shows(app, "#orchestration-workflow", "1 custom · 6 auto")).to_be(true)
+	expect(if bindings then bindings.B else nil).to_be(nil)
 
+	-- Re-open, pin Claude + Opus, and Save.
+	app:click("#orchestration-node-B")
+	app:frames(20)
+	app:click("#orchestration-harness-select >> role:button")
+	app:frames(10)
+	app:click('role:menuitem "Claude"')
+	app:frames(15)
 	app:click("#orchestration-model-select >> role:button")
 	app:frames(10)
 	app:click('role:menuitem "Opus"')
 	app:frames(15)
+	app:click('role:dialog "B · Assault Leader" >> role:button "Save"')
+	app:frames(20)
+	expect(app:state("settings_orchestration_dialog")).to_be(false)
 	bindings = app:state("settings_orchestration_bindings") :: any
+	expect(bindings.B.harness).to_be("claude-code")
 	expect(bindings.B.model).to_be("opus")
+	expect(shows(app, "#orchestration-workflow", "1 custom · 6 auto")).to_be(true)
 
-	-- Reset the selected node returns it to Auto.
+	-- Re-open and reset the node to Auto inside the dialog, then Save.
+	app:click("#orchestration-node-B")
+	app:frames(20)
 	app:click("#orchestration-reset-node")
 	app:frames(15)
+	app:click('role:dialog "B · Assault Leader" >> role:button "Save"')
+	app:frames(20)
 	bindings = app:state("settings_orchestration_bindings") :: any
 	expect(bindings.B).to_be(nil)
 	expect(shows(app, "#orchestration-workflow", "0 custom · 7 auto")).to_be(true)
 
 	-- Pin again and verify top-level Reset all clears every override.
+	app:click("#orchestration-node-B")
+	app:frames(20)
 	app:click("#orchestration-harness-select >> role:button")
 	app:frames(10)
 	app:click('role:menuitem "Claude"')
 	app:frames(15)
-	app:scroll("#settings", -600)
-	app:frames(10)
+	app:click('role:dialog "B · Assault Leader" >> role:button "Save"')
+	app:frames(20)
+	expect(shows(app, "#orchestration-workflow", "1 custom · 6 auto")).to_be(true)
 	app:click("#orchestration-reset-all")
 	app:frames(15)
 	bindings = app:state("settings_orchestration_bindings") :: any
@@ -177,7 +202,7 @@ test("Orchestration settings page renders the 7-billet workflow and lets users c
 	expect(shows(app, "#orchestration-workflow", "0 custom · 7 auto")).to_be(true)
 end)
 
-test("Settings search finds Orchestration in English and Chinese and localization updates the workflow", function()
+test("Settings search finds Orchestration in English and Chinese and localization uses 智能体 without Harness", function()
 	local app = open()
 	app:type(`{NAV} >> #settings-search`, "编排")
 	app:frames(10)
@@ -196,9 +221,21 @@ test("Settings search finds Orchestration in English and Chinese and localizatio
 	expect(shows(app, "#orchestration-workflow", "行动指挥官")).to_be(true)
 	expect(shows(app, "#orchestration-workflow", "突击队长")).to_be(true)
 	expect(shows(app, "#orchestration-workflow", "作战参谋长")).to_be(true)
-	expect(shows(app, "#orchestration-builtin-skills", "内置 Kburn 作战技能")).to_be(false)
-	expect(shows(app, PAGE, "内置 Kburn 作战技能")).to_be(true)
+	expect(shows(app, PAGE, "特种作战指挥流")).to_be(false)
+	expect(shows(app, PAGE, "选中节点配置")).to_be(false)
+	expect(shows(app, PAGE, "内置 Kburn 作战技能")).to_be(false)
+	expect(shows(app, PAGE, "Harness")).to_be(false)
 	expect(shows(app, "#orchestration-builtin-skills", "项目建制初始化")).to_be(true)
+
+	-- Open a node dialog in Chinese and verify Harness is translated to 智能体 with no (Harness) suffix.
+	app:click("#orchestration-node-M")
+	app:frames(20)
+	expect(app:has('role:dialog "M · 战术集结官"')).to_be(true)
+	expect(shows(app, "#orchestration-node-dialog", "智能体")).to_be(true)
+	expect(shows(app, "#orchestration-node-dialog", "Harness")).to_be(false)
+	app:click('role:dialog "M · 战术集结官" >> role:button "取消"')
+	app:frames(20)
+	expect(app:state("settings_orchestration_dialog")).to_be(false)
 end)
 
 test("Built-in Kburn skills catalog covers all 12 skills and one-click Use inserts the skill into chat", function()
@@ -218,7 +255,7 @@ test("Built-in Kburn skills catalog covers all 12 skills and one-click Use inser
 		expect(shows(app, "#orchestration-builtin-skills", `${name}`)).to_be(true)
 	end
 
-	app:scroll("#settings", 1100)
+	app:scroll("#settings", 500)
 	app:frames(10)
 	app:click("#orchestration-skill-use-k-init")
 	app:frames(20)
@@ -228,7 +265,7 @@ end)
 
 test("Built-in skills in composer completion localize cleanly in English and Simplified Chinese while preserving custom overrides", function()
 	local app = open()
-	app:scroll("#settings", 1100)
+	app:scroll("#settings", 500)
 	app:frames(10)
 	app:click("#orchestration-skill-use-k-init")
 	app:frames(20)
