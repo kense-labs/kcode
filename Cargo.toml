@@ -42,11 +42,8 @@ publish = false
 [workspace.dependencies]
 kcode-voice-session = { path = "crates/voice-session" }
 kcode-orb = { path = "crates/orb" }
-kcode-veil = { path = "crates/veil" }
-kcode-term = { path = "crates/term" }
 kcode-term-link = { path = "crates/term-link" }
 kcode-voice-media = { path = "crates/voice-media" }
-kcode-audio = { path = "crates/audio" }
 kcode-proto = { path = "crates/proto" }
 kcode-preview = { path = "crates/preview" }
 kcode-preview-label = { path = "crates/preview-label" }
@@ -59,14 +56,9 @@ kcode-update = { path = "crates/update" }
 kcode-cli = { path = "crates/cli" }
 kcode-launch = { path = "crates/launch" }
 kcode-notify = { path = "crates/notify" }
-kcode-syntax = { path = "crates/syntax" }
-kcode-markdown = { path = "crates/markdown" }
 kcode-theme = { path = "crates/theme" }
 kcode-mcp = { path = "crates/mcp" }
-kcode-text = { path = "crates/text" }
-zatex = { path = "crates/zatex" }
 kcode-visual = { path = "crates/visual" }
-kcode-visual-gpu = { path = "crates/visual-gpu" }
 kcode-plugin-guard = { path = "crates/plugin-guard" }
 
 loro = "1.17"
@@ -107,8 +99,6 @@ portable-pty = "0.8"
 alacritty_terminal = "0.26"
 pulldown-cmark = "0.12"
 unicode-segmentation = "1"
-unicode-width = "0.2"
-fontdb = "0.23"
 ttf-parser = "0.25.1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "system-proxy"] }
 ignore = "0.4"
