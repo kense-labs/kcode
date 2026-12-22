@@ -3,7 +3,7 @@
 //! Exposes the bundled K compiler, toolchain, package commands, and live `k lsp --stdio`
 //! Language Server Protocol bridge over standard MCP JSON-RPC 2.0 stdio transport.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -194,6 +194,10 @@ pub fn handle_jsonrpc_message(msg: Value) -> Option<Value> {
 }
 
 pub fn tool_definitions() -> Vec<Value> {
+    let offline_locked = json!({
+        "type": "boolean",
+        "description": "Require an exact k.lock and never fetch dependencies (--offline --locked)."
+    });
     vec![
         json!({
             "name": "k_toolchain_info",
@@ -211,6 +215,7 @@ pub fn tool_definitions() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "offlineLocked": offline_locked,
                     "path": { "type": "string", "description": "Path to a .k file or project directory." },
                     "cwd": { "type": "string", "description": "Optional working directory." }
                 },
@@ -223,6 +228,7 @@ pub fn tool_definitions() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "offlineLocked": offline_locked,
                     "path": { "type": "string", "description": "Path to a .k file." },
                     "only": { "type": "string", "description": "Optional function name or prefix filter (`--only`)." },
                     "fail_on_assumed_ffi": { "type": "boolean", "description": "Fail if any reachable extern/FFI is assumed." },
@@ -237,6 +243,7 @@ pub fn tool_definitions() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "offlineLocked": offline_locked,
                     "cwd": { "type": "string", "description": "Project working directory." },
                     "path": { "type": "string", "description": "Optional test file or directory path." },
                     "filter": { "type": "string", "description": "Optional test filter pattern." }
@@ -250,6 +257,12 @@ pub fn tool_definitions() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "offlineLocked": offline_locked,
+                    "timeoutSecs": {
+                        "type": "integer", "minimum": 5, "maximum": MAX_CMD_TIMEOUT_SECS,
+                        "default": DEFAULT_CMD_TIMEOUT_SECS,
+                        "description": "Maximum time to run and capture the program in seconds."
+                    },
                     "path": { "type": "string", "description": "Path to a .k entry file." },
                     "cwd": { "type": "string", "description": "Optional working directory." },
                     "args": {
@@ -267,6 +280,7 @@ pub fn tool_definitions() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
+                    "offlineLocked": offline_locked,
                     "path": { "type": "string", "description": "Path to a .k file or project directory." },
                     "output": { "type": "string", "description": "Optional output binary path (`-o`)." },
                     "opt": { "type": "string", "enum": ["O0", "O1", "O2", "O3"], "description": "Optimization level." },
@@ -331,7 +345,7 @@ pub fn tool_definitions() -> Vec<Value> {
                         "type": "string",
                         "enum": ["diagnostics", "hover", "definition", "references", "document_symbols", "workspace_symbols", "completion"]
                     },
-                    "file": { "type": "string", "description": "Absolute or cwd-relative path to the .k source file." },
+                    "file": { "type": "string", "description": "Absolute .k path or path relative to root (default: the current directory)." },
                     "root": { "type": "string", "description": "Optional workspace root directory (defaults to file's parent)." },
                     "line": { "type": "integer", "description": "0-based line number (for hover/definition/references/completion)." },
                     "character": { "type": "integer", "description": "0-based UTF-16 column (for hover/definition/references/completion)." },
@@ -364,12 +378,66 @@ fn opt_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-fn truncate_utf8(bytes: &[u8]) -> (String, bool) {
-    if bytes.len() <= MAX_OUTPUT_BYTES {
-        return (String::from_utf8_lossy(bytes).into_owned(), false);
+// Drain both pipes through EOF even after the retained prefix fills. A child may
+// block writing either stream before it can exit, including during a failed build.
+async fn capture_output(
+    mut pipe: impl tokio::io::AsyncRead + Unpin,
+) -> std::io::Result<(String, bool)> {
+    use tokio::io::AsyncReadExt;
+
+    let mut bytes = Vec::new();
+    (&mut pipe)
+        .take(MAX_OUTPUT_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .await?;
+    let discarded = tokio::io::copy(&mut pipe, &mut tokio::io::sink()).await?;
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    let truncated = discarded != 0 || text.len() > MAX_OUTPUT_BYTES;
+    // Replacing invalid or split UTF-8 sequences can expand a byte prefix.
+    text.truncate(text.floor_char_boundary(MAX_OUTPUT_BYTES));
+    Ok((text, truncated))
+}
+
+struct CommandOutput {
+    status: std::process::ExitStatus,
+    stdout: (String, bool),
+    stderr: (String, bool),
+}
+
+async fn collect_output(
+    cmd: std::process::Command,
+    timeout: Duration,
+) -> std::io::Result<CommandOutput> {
+    let mut cmd = tokio::process::Command::from(cmd);
+    #[cfg(unix)]
+    cmd.process_group(0);
+    let mut child = cmd.kill_on_drop(true).spawn()?;
+    let stdout = child.stdout.take().expect("k stdout is piped");
+    let stderr = child.stderr.take().expect("k stderr is piped");
+
+    let result = tokio::time::timeout(timeout, async {
+        let (stdout, stderr) = tokio::try_join!(capture_output(stdout), capture_output(stderr))?;
+        // Reap only after EOF so a descendant holding the pipes cannot outlive
+        // the deadline or let the process group leader's PID be reused.
+        let status = child.wait().await?;
+        Ok(CommandOutput {
+            status,
+            stdout,
+            stderr,
+        })
+    })
+    .await
+    .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()));
+    if result.is_err() {
+        #[cfg(unix)]
+        if let Some(pid) = child.id() {
+            // SAFETY: process_group(0) created a private group for this unreaped child.
+            unsafe { libc::kill(-(pid as libc::pid_t), libc::SIGKILL) };
+        }
+        let _ = child.start_kill();
+        child.wait().await?;
     }
-    let slice = &bytes[..MAX_OUTPUT_BYTES];
-    (String::from_utf8_lossy(slice).into_owned(), true)
+    result
 }
 
 fn run_k_command(
@@ -386,39 +454,42 @@ fn run_k_command(
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("failed to spawn `{}`: {e}", tc.compiler.display()))?;
-
     let timeout = Duration::from_secs(timeout_secs.clamp(5, MAX_CMD_TIMEOUT_SECS));
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(st)) => break st,
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(format!("`k {}` timed out after {}s", k_args.join(" "), timeout.as_secs()));
-                }
-                std::thread::sleep(Duration::from_millis(20));
+    // The synchronous MCP entry point may run inside another Tokio runtime.
+    // Keep all child I/O on a single, independently owned event loop.
+    let output = std::thread::Builder::new()
+        .name("klang-command".into())
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(collect_output(cmd, timeout))
+        })
+        .map_err(|e| format!("failed to start K command worker: {e}"))?
+        .join()
+        .map_err(|_| "K command worker panicked".to_owned())?
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::TimedOut {
+                format!(
+                    "`k {}` timed out after {}s",
+                    k_args.join(" "),
+                    timeout.as_secs()
+                )
+            } else {
+                format!("failed to execute `{}`: {e}", tc.compiler.display())
             }
-            Err(e) => return Err(format!("failed waiting on `k`: {e}")),
-        }
-    };
-
-    let mut stdout_buf = Vec::new();
-    let mut stderr_buf = Vec::new();
-    if let Some(mut out) = child.stdout.take() {
-        let _ = out.read_to_end(&mut stdout_buf);
-    }
-    if let Some(mut err) = child.stderr.take() {
-        let _ = err.read_to_end(&mut stderr_buf);
-    }
-    let (stdout, stdout_truncated) = truncate_utf8(&stdout_buf);
-    let (stderr, stderr_truncated) = truncate_utf8(&stderr_buf);
+        })?;
+    let CommandOutput {
+        status,
+        stdout: (stdout, stdout_truncated),
+        stderr: (stderr, stderr_truncated),
+    } = output;
     let exit_code = status.code().unwrap_or(-1);
-    let parsed_json = serde_json::from_str::<Value>(stdout.trim()).ok();
+    let parsed_json = if stdout_truncated {
+        None
+    } else {
+        serde_json::from_str::<Value>(stdout.trim()).ok()
+    };
 
     let mut out = json!({
         "ok": status.success(),
@@ -434,6 +505,16 @@ fn run_k_command(
         out["json"] = parsed;
     }
     Ok(out)
+}
+
+fn compiler_args(command: &str, args: &Value) -> Result<Vec<String>, String> {
+    let mut flags = vec![command.to_owned()];
+    match args.get("offlineLocked") {
+        None | Some(Value::Bool(false)) => {}
+        Some(Value::Bool(true)) => flags.extend(["--offline".to_owned(), "--locked".to_owned()]),
+        Some(_) => return Err("offlineLocked must be a boolean".to_owned()),
+    }
+    Ok(flags)
 }
 
 pub fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
@@ -453,18 +534,15 @@ pub fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
         }
         "k_check" => {
             let path = arg_str(args, "path")?;
-            let k_args = vec![
-                "check".into(),
-                "--diagnostics".into(),
-                "json".into(),
-                path.into(),
-            ];
+            let mut k_args = compiler_args("check", args)?;
+            k_args.extend(["--diagnostics".into(), "json".into(), path.into()]);
             run_k_command(&tc, &k_args, opt_str(args, "cwd"), DEFAULT_CMD_TIMEOUT_SECS)
         }
         "k_claims" => {
             let path = arg_str(args, "path")?;
             let cwd = opt_str(args, "cwd");
-            let mut k_args = vec!["claims".into(), "--json".into()];
+            let mut k_args = compiler_args("claims", args)?;
+            k_args.push("--json".into());
             if let Some(only) = opt_str(args, "only") {
                 k_args.push("--only".into());
                 k_args.push(only.into());
@@ -480,14 +558,13 @@ pub fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
                     .and_then(Value::as_str)
                     .is_some_and(|s| s.contains("unknown command claims"))
             {
+                if args.get("fail_on_assumed_ffi").and_then(Value::as_bool) == Some(true) {
+                    return Err("Installed K compiler cannot check --fail-on-assumed-ffi".into());
+                }
                 // Older released `k` binaries (e.g. v0.8.5) do not yet ship the `claims` subcommand;
                 // fall back to `k check --bce-lines --stats` so callers still get real BCE & verification output.
-                let fallback_args = vec![
-                    "check".into(),
-                    "--bce-lines".into(),
-                    "--stats".into(),
-                    path.into(),
-                ];
+                let mut fallback_args = compiler_args("check", args)?;
+                fallback_args.extend(["--bce-lines".into(), "--stats".into(), path.into()]);
                 res = run_k_command(&tc, &fallback_args, cwd, DEFAULT_CMD_TIMEOUT_SECS)?;
                 res["fallbackFromClaims"] = json!(true);
             }
@@ -495,7 +572,8 @@ pub fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
         }
         "k_test" => {
             let cwd = arg_str(args, "cwd")?;
-            let mut k_args = vec!["test".into()];
+            let mut k_args = compiler_args("test", args)?;
+            k_args.push("--require-tests".into());
             if let Some(path) = opt_str(args, "path") {
                 k_args.push(path.into());
             }
@@ -507,7 +585,17 @@ pub fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
         }
         "k_run" => {
             let path = arg_str(args, "path")?;
-            let mut k_args = vec!["run".into(), path.into()];
+            let mut k_args = compiler_args("run", args)?;
+            k_args.push(path.into());
+            let timeout_secs = match args.get("timeoutSecs") {
+                None => DEFAULT_CMD_TIMEOUT_SECS,
+                Some(value) => value
+                    .as_u64()
+                    .filter(|n| (5..=MAX_CMD_TIMEOUT_SECS).contains(n))
+                    .ok_or_else(|| {
+                        format!("timeoutSecs must be an integer in 5..={MAX_CMD_TIMEOUT_SECS}")
+                    })?,
+            };
             if let Some(extra) = args.get("args").and_then(Value::as_array)
                 && !extra.is_empty()
             {
@@ -518,11 +606,11 @@ pub fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
                     }
                 }
             }
-            run_k_command(&tc, &k_args, opt_str(args, "cwd"), DEFAULT_CMD_TIMEOUT_SECS)
+            run_k_command(&tc, &k_args, opt_str(args, "cwd"), timeout_secs)
         }
         "k_build" => {
             let path = arg_str(args, "path")?;
-            let mut k_args = vec!["build".into()];
+            let mut k_args = compiler_args("build", args)?;
             if let Some(opt) = opt_str(args, "opt")
                 && matches!(opt, "O0" | "O1" | "O2" | "O3")
             {
@@ -565,7 +653,16 @@ pub fn call_tool(name: &str, args: &Value) -> Result<Value, String> {
             }
             if !matches!(
                 action,
-                "init" | "new" | "add" | "remove" | "lock" | "install" | "tree" | "verify" | "audit" | "fetch"
+                "init"
+                    | "new"
+                    | "add"
+                    | "remove"
+                    | "lock"
+                    | "install"
+                    | "tree"
+                    | "verify"
+                    | "audit"
+                    | "fetch"
             ) {
                 return Err(format!("unsupported k_project action `{action}`"));
             }
@@ -644,20 +741,17 @@ fn read_lsp_frame(reader: &mut impl BufRead) -> std::io::Result<Option<Value>> {
 fn run_lsp_query(tc: &KlangToolchain, args: &Value) -> Result<Value, String> {
     let action = arg_str(args, "action")?;
     let file_arg = arg_str(args, "file")?;
-    let root_path = opt_str(args, "root")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            Path::new(file_arg)
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| PathBuf::from("."))
-        });
-    let file_path = if Path::new(file_arg).is_absolute() {
-        PathBuf::from(file_arg)
-    } else {
-        root_path.join(file_arg)
+    // Resolve the file once. Its inferred parent is the LSP working directory,
+    // not another prefix to apply to an already cwd-relative file.
+    let explicit_root = opt_str(args, "root").map(PathBuf::from);
+    let file_path = match &explicit_root {
+        Some(root) => root.join(file_arg),
+        None => PathBuf::from(file_arg),
     };
+    let file_path = std::path::absolute(file_path)
+        .map_err(|e| format!("failed to resolve `{file_arg}`: {e}"))?;
+    let root_path =
+        explicit_root.unwrap_or_else(|| file_path.parent().unwrap_or(Path::new(".")).to_path_buf());
     let source = std::fs::read_to_string(&file_path)
         .map_err(|e| format!("failed to read `{}`: {e}", file_path.display()))?;
     let file_uri = path_to_file_uri(&file_path);
@@ -729,7 +823,8 @@ fn run_lsp_query(tc: &KlangToolchain, args: &Value) -> Result<Value, String> {
             let msg = rx
                 .recv_timeout(left)
                 .map_err(|_| "k lsp initialize timed out".to_owned())?;
-            if msg.get("method").and_then(Value::as_str) == Some("textDocument/publishDiagnostics") {
+            if msg.get("method").and_then(Value::as_str) == Some("textDocument/publishDiagnostics")
+            {
                 if let Some(p) = msg.get("params") {
                     diagnostics.push(p.clone());
                 }
@@ -905,6 +1000,27 @@ fn run_lsp_query(tc: &KlangToolchain, args: &Value) -> Result<Value, String> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn capture_enforces_the_byte_limit_after_utf8_conversion() {
+        let exact = vec![b'a'; MAX_OUTPUT_BYTES];
+        let (text, truncated) = capture_output(exact.as_slice()).await.unwrap();
+        assert!(!truncated);
+        assert_eq!(text.as_bytes(), exact);
+
+        let mut split = vec![b'a'; MAX_OUTPUT_BYTES - 1];
+        split.extend_from_slice("界".as_bytes());
+        let (text, truncated) = capture_output(split.as_slice()).await.unwrap();
+        assert!(truncated);
+        assert_eq!(text.as_bytes(), &split[..MAX_OUTPUT_BYTES - 1]);
+
+        let invalid = vec![0xff; MAX_OUTPUT_BYTES];
+        let (text, truncated) = capture_output(invalid.as_slice()).await.unwrap();
+        assert!(truncated);
+        assert!(text.len() <= MAX_OUTPUT_BYTES);
+        assert!(text.len() > MAX_OUTPUT_BYTES - 3);
+        assert!(text.chars().all(|c| c == char::REPLACEMENT_CHARACTER));
+    }
+
     #[test]
     fn mcp_initialize_and_tools_list_expose_all_10_klang_tools() {
         let init = handle_jsonrpc_message(json!({
@@ -981,12 +1097,19 @@ mod tests {
         let check = call_tool("k_check", &json!({ "path": file.to_string_lossy() })).unwrap();
         assert_eq!(check["ok"], true, "k_check failed: {check}");
 
-        let claims = call_tool("k_claims", &json!({ "path": file.to_string_lossy(), "only": "add" })).unwrap();
+        let claims = call_tool(
+            "k_claims",
+            &json!({ "path": file.to_string_lossy(), "only": "add" }),
+        )
+        .unwrap();
         assert_eq!(claims["ok"], true, "k_claims failed: {claims}");
 
         let run = call_tool("k_run", &json!({ "path": file.to_string_lossy() })).unwrap();
         assert_eq!(run["ok"], true, "k_run failed: {run}");
-        assert!(run["stdout"].as_str().unwrap_or("").contains("42"), "unexpected stdout: {run}");
+        assert!(
+            run["stdout"].as_str().unwrap_or("").contains("42"),
+            "unexpected stdout: {run}"
+        );
 
         let syms = call_tool(
             "k_lsp",
@@ -999,7 +1122,10 @@ mod tests {
         .unwrap();
         assert_eq!(syms["ok"], true, "k_lsp document_symbols failed: {syms}");
         let syms_str = syms["result"].to_string();
-        assert!(syms_str.contains("add") && syms_str.contains("main"), "expected add/main symbols: {syms}");
+        assert!(
+            syms_str.contains("add") && syms_str.contains("main"),
+            "expected add/main symbols: {syms}"
+        );
 
         let hover = call_tool(
             "k_lsp",

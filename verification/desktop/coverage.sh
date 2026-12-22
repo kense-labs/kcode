@@ -13,7 +13,7 @@ esac
 WRAP
 chmod +x "$dir/instrument"
 export RUSTC_WORKSPACE_WRAPPER="$dir/instrument" LLVM_PROFILE_FILE="$dir/%m-%p.profraw"
-cargo test -p kcode-harness --lib --test codex --no-run --message-format=json >"$dir/build.jsonl"
+cargo test --offline --locked -p kcode-harness --lib --test codex --no-run --message-format=json >"$dir/build.jsonl"
 python3 - "$dir/build.jsonl" <<'PY' >"$dir/bin"
 import json,sys
 for line in open(sys.argv[1]):

@@ -2,6 +2,22 @@
 
 Run `bash verification/desktop/check.sh` from the repository root on macOS with an active GUI session, the desktop build dependencies, Python 3, installed Codex with thread goals, Rust's llvm-tools-preview, Kani and Z3. The checks run serially and stop on failure. Set `BASE` to change the comparison commit from `6fedc39e01211cb5b46f53d4c2bb278e43bb40af`. Keep that commit available locally.
 
+## K compiler MCP gate
+
+The standalone gate uses a compiled engine with a temporary profile. It requires K on the path or `KCODE_KLANG_HOME` set to the compiler directory. Prepare the Cargo cache before the offline build. The Rust build and test gates keep the checked-in Cargo lockfiles.
+
+```sh
+cargo build --offline --locked -p kcode --bin kcode-engine
+python3 -B verification/desktop/e2e_features.py --klang-engine "${CARGO_TARGET_DIR:-target}/debug/kcode-engine"
+python3 -B verification/desktop/klang_capture.py
+```
+
+The test creates a K package, checks missing-lock rejection and runs the ten tools over stdio. It executes the built binary, checks seven live LSP actions and nested relative file paths, rejects empty test selections and runs a program that writes over 512 KiB to each pipe. It also checks deadline expiry, verifies the expired PID is gone on POSIX and sends another command to the same server. The GUI and signed-in agent checks are separate.
+
+For projects, set `offlineLocked: true` on `k_check`, `k_claims`, `k_test`, `k_run` or `k_build` to require `--offline --locked`. Standalone files without a manifest retain their previous default. `k_test` always requires at least one test. On compilers without `k claims`, a response with `fallbackFromClaims` reports only compiler diagnostics. An explicit request to enforce `--fail-on-assumed-ffi` fails on those compilers. `k_run` accepts `timeoutSecs` from 5 to 180, default 60.
+
+The formal gate needs Z3, Java and the TLC 1.8.0 release jar in `TLA2TOOLS_JAR` or `~/.cache/model-check-design/tla2tools-1.8.0.jar`. The Rust file digest invalidates the proof on edits. Review the translation and three mutant witnesses before updating the digest. Z3 checks byte retention and JSON eligibility assuming UTF-8 expansion and character boundary bounds. TLC models each stream with zero to five chunks, two pipe slots and a three-chunk prefix. It checks four safety properties and eventual settlement under weakly fair progress. Five separate mutations include waiting for process exit before reading. The model abstracts OS scheduling, process termination and the semantics of the I/O library. The live checks exercise those boundaries on the host.
+
 ## Online task verification
 
 Run `bash verification/desktop/online.sh` on a signed-in Mac with K 0.8.3 or later and a file-backed Codex login. This separate check consumes model quota. Each invocation of `live.py --task MODE` starts a desktop app and engine with a temporary profile, links the local Codex login and submits a randomized K program exercise through the composer. The runner reads Codex rollout events and checks the actual workspace with an independent `k run main.k` before and after the task. The menu selects Plan. The other cases use slash commands or an encoded command link. The default offline check never links the login.

@@ -245,6 +245,94 @@ def skill_link(name: str, path: str) -> str:
 # ---------------------------------------------------------------------------
 # PART 1: All 10 `klang-mcp` tools + k_lsp actions + anti-shim-recursion
 # ---------------------------------------------------------------------------
+def klang_requests(engine_bin: Path, project: Path, requests: list[dict], timeout: int = 90) -> dict:
+    """Run the real stdio server with an isolated profile and no IDE session."""
+    if not __debug__:
+        raise RuntimeError("The K MCP gate requires Python assertions")
+    home = project.parent / "profile"
+    home.mkdir(exist_ok=True)
+    env = {
+        key: os.environ[key]
+        for key in ("PATH", "SystemRoot", "SDKROOT", "DEVELOPER_DIR", "KCODE_KLANG_HOME")
+        if key in os.environ
+    }
+    env.update(HOME=str(home), USERPROFILE=str(home), TMPDIR=str(home), TEMP=str(home), TMP=str(home))
+    result = subprocess.run(
+        [str(engine_bin), "klang-mcp"],
+        input="".join(json.dumps(req) + "\n" for req in requests),
+        cwd=project, text=True, encoding="utf-8", env=env,
+        capture_output=True, timeout=timeout,
+    )
+    assert result.returncode == 0, f"klang-mcp exited {result.returncode}: {result.stderr[:1000]}"
+    replies = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    assert [msg["id"] for msg in replies] == [req["id"] for req in requests if "id" in req]
+    return {msg["id"]: msg for msg in replies}
+
+
+def klang_output_limits(engine_bin: Path, project: Path) -> None:
+    # A valid JSON prefix exactly fills the budget. The suffix invalidates it.
+    (project / "pipes.k").write_text(
+        'import os;\n'
+        'fn main() {\n'
+        '    write_stdout("0       ");\n'
+        '    for i in 0..65535 {\n'
+        '        write_stdout("        ");\n'
+        '        write_stderr("12345678");\n'
+        '    }\n'
+        '    write_stdout("false");\n'
+        '    write_stderr("1234567812345678");\n'
+        '}\n', encoding="utf-8",
+    )
+    (project / "timeout.k").write_text(
+        'import os;\n'
+        'fn main() {\n'
+        '    var pid: u8[>..] = [];\n'
+        '    format_int(pid, getpid(), 10, 0, 48);\n'
+        '    assert(write_file("run.pid", pid[..]));\n'
+        '    sleep_ms(30000);\n'
+        '}\n', encoding="utf-8",
+    )
+
+    def run(request_id: int, path: str, timeout: int) -> dict:
+        return {
+            "jsonrpc": "2.0", "id": request_id, "method": "tools/call",
+            "params": {"name": "k_run", "arguments": {
+                "cwd": str(project), "path": path, "offlineLocked": True, "timeoutSecs": timeout,
+            }},
+        }
+
+    replies = klang_requests(engine_bin, project, [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+        run(2, "pipes.k", 10),
+        run(3, "timeout.k", 5),
+        run(4, "main.k", 5),
+        run(5, "main.k", 0),
+        run(6, "main.k", 181),
+    ], timeout=25)
+    out = replies[2]["result"]["structuredContent"]
+    assert out["ok"] and out["exitCode"] == 0 and out["truncated"] is True
+    assert out["stdout"] == "0" + " " * (512 * 1024 - 1)
+    assert out["stderr"] == "12345678" * 65536
+    assert "json" not in out, "truncated stdout is not a complete JSON document"
+    expired = replies[3]["result"]
+    assert expired["isError"] and "timed out after 5s" in expired["content"][0]["text"]
+    pid = int((project / "run.pid").read_text())
+    assert pid > 0
+    if os.name == "posix":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            pass
+        else:
+            raise AssertionError(f"timed-out compiler still exists (pid {pid})")
+    recovered = replies[4]["result"]["structuredContent"]
+    assert recovered["ok"] and recovered["stdout"].strip() == "120"
+    for request_id in (5, 6):
+        invalid = replies[request_id]["result"]
+        assert invalid["isError"] and "timeoutSecs" in invalid["content"][0]["text"]
+    print("PASS [K MCP]: dual 512 KiB limits, incomplete JSON, timeout and recovery", flush=True)
+
+
 def part1_klang_mcp_all_10_tools(engine_bin: Path, work: Path) -> None:
     print("\n=== PART 1: ALL 10 klang-mcp stdio tools + k_lsp 3.17 ===", flush=True)
     proj = work / "klang-mcp-proj"
@@ -280,41 +368,41 @@ def part1_klang_mcp_all_10_tools(engine_bin: Path, work: Path) -> None:
     bad_k = proj / "bad.k"
     bad_k.write_text("fn broken(x: i64) -> i64 {\n    return \"not-an-int\";\n}\n", encoding="utf-8")
 
+    nested = proj / "nested dir" / "helpers.k"
+    nested.parent.mkdir()
+    nested.write_text("export fn nested_value() -> i64 { return 5; }\n", encoding="utf-8")
     reqs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
         {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "k_toolchain_info", "arguments": {}}},
         {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "k_format", "arguments": {"path": str(main_k), "check": False}}},
-        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "k_check", "arguments": {"path": str(main_k), "cwd": str(proj)}}},
-        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "k_check", "arguments": {"path": str(bad_k), "cwd": str(proj)}}},
-        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "k_claims", "arguments": {"path": str(main_k), "cwd": str(proj)}}},
-        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "k_run", "arguments": {"path": str(main_k), "cwd": str(proj)}}},
-        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "k_build", "arguments": {"path": str(main_k), "cwd": str(proj), "output": str(proj / "demo_bin")}}},
-        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "k_doc", "arguments": {"path": str(main_k), "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 19, "method": "tools/call", "params": {"name": "k_run", "arguments": {"offlineLocked": True, "path": str(main_k), "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "k_project", "arguments": {"action": "lock", "args": ["--offline"], "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "k_check", "arguments": {"offlineLocked": True, "path": str(main_k), "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "k_check", "arguments": {"offlineLocked": True, "path": str(bad_k), "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "k_claims", "arguments": {"offlineLocked": True, "path": str(main_k), "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 20, "method": "tools/call", "params": {"name": "k_claims", "arguments": {"fail_on_assumed_ffi": True, "offlineLocked": True, "path": str(main_k), "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {"name": "k_run", "arguments": {"offlineLocked": True, "path": str(main_k), "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "k_build", "arguments": {"offlineLocked": True, "path": str(main_k), "cwd": str(proj), "output": str(proj / "demo_bin")}}},
+        {"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "k_doc", "arguments": {"target": str(main_k), "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 24, "method": "tools/call", "params": {"name": "k_doc", "arguments": {"path": str(main_k), "cwd": str(proj)}}},
         {"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "k_project", "arguments": {"action": "vendor", "cwd": str(proj)}}},
-        {"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "k_project", "arguments": {"action": "lock", "cwd": str(proj)}}},
         {"jsonrpc": "2.0", "id": 18, "method": "tools/call", "params": {"name": "k_project", "arguments": {"action": "tree", "cwd": str(proj)}}},
         {"jsonrpc": "2.0", "id": 13, "method": "tools/call", "params": {"name": "k_lsp", "arguments": {"action": "diagnostics", "file": str(main_k), "root": str(proj)}}},
         {"jsonrpc": "2.0", "id": 14, "method": "tools/call", "params": {"name": "k_lsp", "arguments": {"action": "document_symbols", "file": str(main_k), "root": str(proj)}}},
         {"jsonrpc": "2.0", "id": 15, "method": "tools/call", "params": {"name": "k_lsp", "arguments": {"action": "hover", "file": str(main_k), "root": str(proj), "line": 8, "character": 13}}},
         {"jsonrpc": "2.0", "id": 16, "method": "tools/call", "params": {"name": "k_lsp", "arguments": {"action": "definition", "file": str(main_k), "root": str(proj), "line": 8, "character": 13}}},
         {"jsonrpc": "2.0", "id": 17, "method": "tools/call", "params": {"name": "k_lsp", "arguments": {"action": "completion", "file": str(main_k), "root": str(proj), "line": 8, "character": 12}}},
+        {"jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": {"name": "k_lsp", "arguments": {"action": "references", "file": str(main_k), "root": str(proj), "line": 8, "character": 13}}},
+        {"jsonrpc": "2.0", "id": 22, "method": "tools/call", "params": {"name": "k_lsp", "arguments": {"action": "workspace_symbols", "file": str(main_k), "root": str(proj), "query": "fact"}}},
+        {"jsonrpc": "2.0", "id": 23, "method": "tools/call", "params": {"name": "k_lsp", "arguments": {"action": "document_symbols", "file": str(nested.relative_to(proj))}}},
     ]
-    # Remove bad.k before running k_test separately so k test exercises only valid project files.
-    proc = subprocess.Popen(
-        [str(engine_bin), "klang-mcp"],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, env=ENV,
-    )
-    for req in reqs:
-        proc.stdin.write(json.dumps(req) + "\n")
-    proc.stdin.flush()
-    proc.stdin.close()
-    stdout = proc.stdout.read()
-    proc.wait(timeout=60)
-    by_id = {m["id"]: m for m in (json.loads(l) for l in stdout.splitlines() if l.strip()) if "id" in m}
-
+    by_id = klang_requests(engine_bin, proj, reqs)
+    assert by_id[19]["result"]["isError"] and "k.lock" in json.dumps(by_id[19])
+    for request_id in (5, 6, 7, 8, 9, 19):
+        command = by_id[request_id]["result"]["structuredContent"]["command"]
+        assert "--offline --locked" in command, command
     assert by_id[1]["result"]["serverInfo"]["name"] == "klang"
     tools = [t["name"] for t in by_id[2]["result"]["tools"]]
     expected_tools = {
@@ -328,10 +416,21 @@ def part1_klang_mcp_all_10_tools(engine_bin: Path, work: Path) -> None:
     assert by_id[5]["result"]["structuredContent"]["ok"] is True, f"k_check valid failed: {by_id[5]}"
     assert by_id[6]["result"].get("isError") is True or by_id[6]["result"]["structuredContent"]["ok"] is False, "k_check bad.k must fail!"
     assert by_id[7]["result"]["structuredContent"]["ok"] is True, f"k_claims failed: {by_id[7]}"
+    if by_id[7]["result"]["structuredContent"].get("fallbackFromClaims"):
+        print("K compiler lacks k claims. Verified the labeled k check fallback.", flush=True)
+        assert by_id[20]["result"]["isError"] and "--fail-on-assumed-ffi" in json.dumps(by_id[20])
+    else:
+        assert by_id[20]["result"]["structuredContent"]["ok"] is True
     run_sc = by_id[8]["result"]["structuredContent"]
     assert run_sc["ok"] is True and "120" in (run_sc.get("stdout") or ""), f"k_run failed: {run_sc}"
     assert by_id[9]["result"]["structuredContent"]["ok"] is True and (proj / "demo_bin").exists(), f"k_build failed: {by_id[9]}"
+    built = subprocess.run([str(proj / "demo_bin")], cwd=proj, env={"HOME": str(work / "profile")},
+                           text=True, capture_output=True, timeout=10)
+    assert built.returncode == 0 and built.stdout.strip() == "120", built
     assert "result" in by_id[10], f"k_doc missing result: {by_id[10]}"
+    assert by_id[10]["result"].get("structuredContent", {}).get("ok") is True, by_id[10]
+    assert "fact" in by_id[10]["result"]["structuredContent"]["stdout"]
+    assert by_id[24]["result"]["isError"] and "target" in json.dumps(by_id[24])
     assert by_id[11]["result"].get("isError") is True, f"k_project vendor MUST be refused: {by_id[11]}"
     assert "Refusing `k vendor`" in json.dumps(by_id[11]), f"vendor refusal message missing: {by_id[11]}"
     assert by_id[12]["result"]["structuredContent"]["ok"] is True and (proj / "k.lock").is_file(), f"k_project lock failed: {by_id[12]}"
@@ -344,24 +443,31 @@ def part1_klang_mcp_all_10_tools(engine_bin: Path, work: Path) -> None:
     assert by_id[16]["result"]["structuredContent"]["ok"] is True, f"k_lsp definition failed: {by_id[16]}"
     assert by_id[17]["result"]["structuredContent"]["ok"] is True, f"k_lsp completion failed: {by_id[17]}"
 
+    assert "fact" in by_id[15]["result"]["structuredContent"]["result"]["contents"]["value"]
+    location = by_id[16]["result"]["structuredContent"]["result"]
+    assert location["range"]["start"]["line"] == 0 and location["uri"].endswith("/main.k")
+    completions = by_id[17]["result"]["structuredContent"]["result"]["items"]
+    assert any(item["label"] == "fact" for item in completions)
+    references = by_id[21]["result"]["structuredContent"]["result"]
+    assert {0, 4, 8} <= {item["range"]["start"]["line"] for item in references}
+    workspace = by_id[22]["result"]["structuredContent"]["result"]
+    assert any(item["name"] == "fact" for item in workspace)
+    relative = by_id[23]["result"]["structuredContent"]
+    assert Path(relative["file"]).samefile(nested)
+    assert any(item["name"] == "nested_value" for item in relative["result"])
+
     # Now remove bad.k and verify tool #10 (k_test) cleanly!
     bad_k.unlink()
-    proc2 = subprocess.Popen(
-        [str(engine_bin), "klang-mcp"],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, env=ENV,
-    )
-    for req in (
+    out2 = klang_requests(engine_bin, proj, [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "k_test", "arguments": {"cwd": str(proj)}}},
-    ):
-        proc2.stdin.write(json.dumps(req) + "\n")
-    proc2.stdin.flush()
-    proc2.stdin.close()
-    out2 = {m["id"]: m for m in (json.loads(l) for l in proc2.stdout.read().splitlines() if l.strip()) if "id" in m}
-    proc2.wait(timeout=30)
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "k_test", "arguments": {"offlineLocked": True, "cwd": str(proj)}}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "k_test", "arguments": {"offlineLocked": True, "cwd": str(proj), "filter": "absent_test"}}},
+    ])
+    assert "--offline --locked --require-tests" in out2[2]["result"]["structuredContent"]["command"]
+    assert out2[3]["result"]["isError"] and "no tests selected" in json.dumps(out2[3])
     assert out2[2]["result"]["structuredContent"]["ok"] is True, f"k_test failed: {out2[2]}"
-    print("PASS [Part 1]: All 10 klang-mcp tools (incl. bad.k check failure, vendor refusal, k_test, and 5 k_lsp 3.17 actions) verified!", flush=True)
+    klang_output_limits(engine_bin, proj)
+    print("PASS [Part 1]: All 10 klang-mcp tools (incl. bad.k check failure, vendor refusal, k_test, and 7 k_lsp 3.17 actions) verified!", flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -720,9 +826,17 @@ def part3_and_4_live_codex_skills_and_stack(engine_bin: Path, work: Path) -> Non
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--klang-engine", type=Path, help="Run the standalone K MCP gate on this compiled engine")
     parser.add_argument("--app", type=Path, help="Optional packaged KCode.app to test its engine & UI")
     parser.add_argument("--skip-codex", action="store_true", help="Run only offline MCP + live UI checks")
     args = parser.parse_args()
+
+    if args.klang_engine:
+        if args.app or args.skip_codex:
+            parser.error("--klang-engine is a standalone gate")
+        with tempfile.TemporaryDirectory(prefix="kcode-klang-") as work:
+            part1_klang_mcp_all_10_tools(args.klang_engine.resolve(strict=True), Path(work))
+        return 0
 
     zgx_bin = ROOT / "apps/zgx/target/debug/kcode-zgx"
     if args.app:
